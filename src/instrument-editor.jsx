@@ -1,0 +1,135 @@
+import React,{useState} from 'react';
+import {Icon,PhraseMark} from './ui-icons';
+import {drumHit,tracks} from './patterns';
+import {effectTypes,synthControls,waveNames} from './instrument-settings';
+
+const sections=[['parts','Партии'],['synth','Синтез'],['effects','Эффекты']];
+const tonalSteps=['I','II','III','IV','V','VI'];
+const drumSteps=['Бочка','Хэт','Малый'];
+
+function Slider({id,label,value,min,max,step=1,unit,change}){
+  return <div className="editor-level">
+    <label htmlFor={id}>{label}</label><output htmlFor={id}>{value}{unit==='%'?'':' '}{unit}</output>
+    <input id={id} type="range" min={min} max={max} step={step} value={value}
+      onChange={event=>change(Number(event.target.value))}/>
+  </div>;
+}
+
+function Parts({row,cells,cell,part,onPhrase,changePart,changeStep}){
+  return <>
+    <div className="editor-phrases" role="group" aria-label="Партии ряда">
+      {cells.map((item,col)=><button type="button" key={item.key}
+        aria-pressed={col===cell.col} onClick={()=>onPhrase(col)}>
+        <PhraseMark pattern={item.pattern}/>Фраза {String(col+1).padStart(2,'0')}
+      </button>)}
+    </div>
+    <fieldset><legend>Восемь шагов</legend>
+      <div className="editor-steps">
+        {part.steps.map((note,index)=><label key={index}><span>{index+1}</span>
+          <select value={row===2?drumHit(note):note} aria-label={'Шаг '+(index+1)}
+            onChange={event=>changeStep(index,Number(event.target.value))}>
+            <option value={0}>—</option>
+            {(row===2?drumSteps:tonalSteps).map((label,i)=><option key={label} value={i+1}>{label}</option>)}
+          </select>
+        </label>)}
+      </div>
+    </fieldset>
+    <Slider id="part-level" label="Громкость фразы" value={part.level} min={0} max={100} unit="%"
+      change={level=>changePart({level})}/>
+    {row!==2&&<label className="editor-field">Октава
+      <select value={part.octave} onChange={event=>changePart({octave:Number(event.target.value)})}>
+        <option value={-1}>Ниже</option><option value={0}>Исходная</option><option value={1}>Выше</option>
+      </select>
+    </label>}
+  </>;
+}
+
+function Synthesis({row,synth,change,reset}){
+  return <>
+    {row!==2&&<label className="editor-field">Форма волны
+      <select value={synth.wave} onChange={event=>change({wave:event.target.value})}>
+        {Object.entries(waveNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>}
+    {(row===2?synthControls.drums:synthControls.tonal).map(({key,...control})=>
+      <Slider key={key} id={'synth-'+key} {...control} value={synth[key]} change={value=>change({[key]:value})}/>)}
+    <button className="editor-reset" type="button" onClick={reset}>Сбросить синтез</button>
+  </>;
+}
+
+function Effects({effects,add,change,remove}){
+  const [picked,setPicked]=useState('');
+  const available=Object.keys(effectTypes).filter(id=>!effects.some(effect=>effect.type===id));
+  const next=available.includes(picked)?picked:available[0];
+  return <>
+    {effects.map(effect=>{
+      const {type}=effect,{label,controls}=effectTypes[type];
+      return <section className="rack-slot" aria-label={label} key={type}>
+        <div className="rack-head"><h3>{label}</h3>
+          <button type="button" onClick={()=>remove(type)} aria-label={'Удалить эффект '+label}><Icon name="close" size={16}/></button>
+        </div>
+        {controls.map(({key,...control})=><Slider key={key} id={type+'-'+key} {...control}
+          value={effect[key]} change={value=>change(type,{[key]:value})}/>)}
+      </section>;
+    })}
+    {next&&<div className="rack-add">
+      <select aria-label="Выбрать эффект" value={next} onChange={event=>setPicked(event.target.value)}>
+        {available.map(id=><option key={id} value={id}>{effectTypes[id].label}</option>)}
+      </select>
+      <button type="button" onClick={()=>add(next)}><Icon name="plus" size={16}/>Добавить эффект</button>
+    </div>}
+  </>;
+}
+
+function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,changeStep,changeSynth,
+  resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,close}){
+  const [tab,setTab]=useState(1);
+  const {row}=cell;
+  function onTabKey(event){
+    const shift={ArrowLeft:sections.length-1,ArrowRight:1}[event.key];
+    const next=event.key==='Home'?0:event.key==='End'?sections.length-1
+      :shift!=null?(tab+shift)%sections.length:null;
+    if(next==null)return;
+    event.preventDefault();
+    setTab(next);
+    event.currentTarget.querySelectorAll('[role=tab]')[next].focus();
+  }
+  return <article className={'editor-workspace r'+row}>
+    <header className="editor-heading">
+      <div><p>{station}</p><h2 id="instrument-name">{tracks[row]}</h2></div>
+      <button className="editor-close" type="button" autoFocus onClick={close} aria-label="Закрыть редактор"><Icon name="close" size={21}/></button>
+    </header>
+    <div className="editor-tabs" role="tablist" aria-label="Настройки инструмента" onKeyDown={onTabKey}>
+      {sections.map(([id,label],i)=><button type="button" key={id} role="tab" id={'tab-'+id}
+        aria-selected={i===tab} aria-controls={'panel-'+id} tabIndex={i===tab?0:-1} onClick={()=>setTab(i)}>
+        {label}{id==='effects'&&settings.effects.length>0&&<small aria-hidden="true">{settings.effects.length}</small>}
+      </button>)}
+    </div>
+    <div className="editor-scroll">
+      <div className="editor-panel" role="tabpanel" id="panel-parts" aria-labelledby="tab-parts" hidden={tab!==0}>
+        <Parts row={row} cells={cells} cell={cell} part={part} onPhrase={onPhrase}
+          changePart={changePart} changeStep={changeStep}/>
+      </div>
+      <div className="editor-panel" role="tabpanel" id="panel-synth" aria-labelledby="tab-synth" hidden={tab!==1}>
+        <Synthesis row={row} synth={settings.synth} change={changeSynth} reset={resetSynth}/>
+      </div>
+      <div className="editor-panel" role="tabpanel" id="panel-effects" aria-labelledby="tab-effects" hidden={tab!==2}>
+        <Effects effects={settings.effects} add={addEffect} change={changeEffect} remove={removeEffect}/>
+      </div>
+    </div>
+    <div className="editor-actions">
+      <button className="preview-part" type="button" onClick={preview}>
+        <Icon name={previewing?'stop':'play'} size={15}/>{previewing?'Остановить фразу':'Прослушать фразу'}
+      </button>
+      <button className="start" type="button" onClick={close}>Готово</button>
+    </div>
+  </article>;
+}
+
+export function InstrumentEditor({dialog,mode,cell,onClose,...props}){
+  function close(){dialog.current.close();}
+  return <dialog ref={dialog} className="part-editor" aria-labelledby="instrument-name"
+    onClose={onClose} onClick={event=>{if(event.target===dialog.current)close();}}>
+    {cell&&<EditorContents key={mode+':'+cell.row} cell={cell} {...props} close={close}/>}
+  </dialog>;
+}
