@@ -1,8 +1,9 @@
-import {modes} from './modes.js';
+import {firstStation,modes} from './modes.js';
 import {drumHit, phraseCount, stepsPerPhrase} from './patterns.js';
-import {createRadio, smoothstep} from './radio.js';
+import {createComposition, genreBars, smoothstep} from './composition.js';
 import {defaultTracks} from './instrument-settings.js';
 import {makeEffectRack, makeReverbImpulse} from './effect-rack.js';
+import {makeLiveEffects, loadPerformanceProcessor} from './live-effects.js';
 
 const mixCurveSteps = 16;
 
@@ -12,17 +13,49 @@ export class Instrument {
     this.master = ctx.createGain();
     this.master.gain.value = .54;
     this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    this.program = ctx.createGain();
+    this.program.connect(this.master);
     this.noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*.45), ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
     for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2-1;
     this.lanes = Array.from({length:3}, () => {
       const gain = ctx.createGain();
-      gain.connect(this.master);
+      gain.connect(this.program);
       return gain;
     });
+    this.currentBpm = modes[firstStation].bpm;
     this.timer = null;
     this.frames = new Set();
     this.mixes = new Set();
+  }
+
+  async openLiveEffects() {
+    this.closeLiveEffects();
+    const rack = makeLiveEffects(this.ctx, this.program, this.master,
+      () => this.reverbImpulse ??= makeReverbImpulse(this.ctx));
+    this.program.disconnect(this.master);
+    this.liveEffects = rack;
+    try {
+      this.performanceModule ??= loadPerformanceProcessor(this.ctx);
+      await this.performanceModule;
+      if (this.liveEffects !== rack) return false;
+      rack.addProcessor();
+      return true;
+    } catch {
+      this.performanceModule = null;
+      return false;
+    }
+  }
+
+  closeLiveEffects() {
+    if (!this.liveEffects) return;
+    this.liveEffects.dispose();
+    this.liveEffects = null;
+    this.program.connect(this.master);
+  }
+
+  updateLiveEffects(active, amount) {
+    this.liveEffects?.update(active, amount, this.currentBpm);
   }
 
   async wake() {
@@ -46,7 +79,7 @@ export class Instrument {
 
   createMix(mode, {level = 1, playback = 'manual', tracks = defaultTracks[mode], monitor = false} = {}) {
     const ctx = this.ctx, preset = modes[mode];
-    const trim = playback === 'radio' ? preset.radioGain : 1;
+    const trim = playback === 'generative' ? preset.generativeGain : 1;
     const outputs = this.lanes.map(lane => {
       const gain = ctx.createGain();
       gain.gain.value = level*trim;
@@ -279,12 +312,14 @@ export class Instrument {
     this.retire(mix, now+.025);
   }
 
-  start(read, onFrame) {
+  start(read, onFrame, perform) {
     this.stop();
+    this.currentBpm = read().tempo;
     let when = this.ctx.currentTime+.045;
-    let step = 0, bar, radio;
+    let step = 0, bar, composition, barsOnFace=0, lastDisplay;
     const advanceBar = (state, time) => {
       const {score, mode, tempo, playback, tracks} = state;
+      this.currentBpm = tempo;
       const previous = bar;
       const genreChanged = previous && previous.mode !== mode;
       const playbackChanged = previous && previous.playback !== playback;
@@ -292,16 +327,18 @@ export class Instrument {
       this.requestedPhrase = null;
       let phrase = requested ?? (previous ? (previous.phrase+1)%phraseCount : state.phrase);
       let arranged;
-      if (playback === 'radio') {
-        if (!radio) {
-          radio = createRadio();
-          arranged = radio.next(score, mode, phrase, genreChanged);
+      if (playback === 'generative') {
+        if (!composition || genreChanged) {
+          composition = createComposition(undefined,genreBars(tempo));
+          barsOnFace=0;
+          arranged = composition.next(score, mode, phrase, genreChanged);
         } else {
-          arranged = radio.next(score, mode, requested, genreChanged);
+          arranged = composition.next(score, mode, requested, genreChanged);
         }
         phrase = arranged.phrase;
+        barsOnFace++;
       } else {
-        radio = null;
+        composition = null;
       }
 
       const duration = 30/tempo, swing = modes[mode].swing ?? 0;
@@ -309,13 +346,13 @@ export class Instrument {
       let mix = previous?.mix;
       if (!previous) mix = this.createMix(mode, {playback,tracks});
       if (genreChanged || playbackChanged) {
-        const radioHandoff = genreChanged && playback === 'radio' && previous.playback === 'radio';
-        const fadeTime = fromDuration*(radioHandoff ? 2 : .48);
+        const generativeTransition = genreChanged && playback === 'generative' && previous.playback === 'generative';
+        const fadeTime = fromDuration*(generativeTransition ? 2 : .48);
         mix = this.createMix(mode, {level:0,playback,tracks});
         this.fade(previous.mix, 0, time, fadeTime);
         this.fade(mix, 1, time, fadeTime);
         this.retire(previous.mix, time+fadeTime);
-        if (radioHandoff && !arranged.cadence) {
+        if (generativeTransition && !arranged.cadence) {
           // A common C/G pickup lets the old timbre give way to the new one on the same beat.
           arranged.parts.slice(0,2).forEach((part, row) => {
             if (!previous.parts[row].steps.some(Boolean)) return;
@@ -352,7 +389,13 @@ export class Instrument {
           if (event.hit) this.drum(bar.mix, event.hit, time+offset, event.velocity);
           else this.chord(bar.mix, event, time+offset, duration, step);
         });
-        if (!hidden || step === 0) {
+        // Start one mechanical motion two eighth notes before the next downbeat.
+        if(perform && step===6 && barsOnFace%4===0){
+          const changeGenre=!read().locked && barsOnFace>=genreBars(modes[bar.mode].bpm);
+          perform(changeGenre?'genre':'layer');
+        }
+        if (step===0 && lastDisplay!==bar.mode) {
+          lastDisplay=bar.mode;
           this.queueFrame({
             step, score:bar.score, mode:bar.mode, phrase:bar.phrase, section:bar.section, playback:bar.playback,
           }, time, onFrame);
@@ -363,7 +406,7 @@ export class Instrument {
     };
     const tick = () => {
       schedule();
-      this.timer = setTimeout(tick, document.hidden ? 160 : 16);
+      this.timer = setTimeout(tick,document.hidden?250:Math.max(12,(when-this.ctx.currentTime-.07)*1000));
     };
     this.onVisibility = () => {
       clearTimeout(this.timer);
@@ -388,6 +431,7 @@ export class Instrument {
   jump(phrase) { this.requestedPhrase = phrase; }
 
   stop() {
+    this.closeLiveEffects();
     clearTimeout(this.timer);
     this.timer = null;
     if (this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);

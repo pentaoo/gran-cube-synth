@@ -83,7 +83,7 @@ function Effects({effects,add,change,remove}){
 
 function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,changeStep,changeSynth,
   resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,close}){
-  const [tab,setTab]=useState(1);
+  const [tab,setTab]=useState(0);
   const {row}=cell;
   function onTabKey(event){
     const shift={ArrowLeft:sections.length-1,ArrowRight:1}[event.key];
@@ -127,6 +127,7 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
 }
 
 export function InstrumentEditor({dialog,mode,cell,onClose,...props}){
+  React.useLayoutEffect(()=>{dialog.current.showModal();},[dialog]);
   function close(){dialog.current.close();}
   return <dialog ref={dialog} className="part-editor" aria-labelledby="instrument-name"
     onClose={onClose} onClick={event=>{if(event.target===dialog.current)close();}}>

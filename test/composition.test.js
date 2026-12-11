@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRadio, radioForm} from '../src/radio.js';
+import {createComposition, genreBars, compositionForm} from '../src/composition.js';
 import {firstStation, modes, stationFaces} from '../src/modes.js';
 import {facePatterns, partSettings} from '../src/patterns.js';
 import {stationPattern} from '../src/station-arrangements.js';
@@ -9,15 +9,15 @@ const score = Object.fromEntries(stationFaces.map((mode,face) => [mode, [0,1,2].
   partSettings(Object.freeze([...stationPattern(mode,row,facePatterns[face][row*3+col])]))
 ))]));
 const cycle = (seed, mode = firstStation) => {
-  const radio = createRadio(seed);
-  return Array.from({length:24}, () => radio.next(score[mode], mode));
+  const composition = createComposition(seed);
+  return Array.from({length:24}, () => composition.next(score[mode], mode));
 };
 
 test('a cycle returns to the main motif and resolves before repeating', () => {
-  const radio = createRadio(7);
-  const bars = Array.from({length:25}, () => radio.next(score[firstStation], firstStation));
+  const composition = createComposition(7);
+  const bars = Array.from({length:25}, () => composition.next(score[firstStation], firstStation));
   assert.deepEqual(bars.map(bar => bar.section), [
-    ...radioForm.flatMap(({id,bars}) => Array(bars).fill(id)), 'intro',
+    ...compositionForm.flatMap(({id,bars}) => Array(bars).fill(id)), 'intro',
   ]);
   assert.deepEqual(bars.slice(0,4).map(bar => bar.phrase), [0,1,0,2]);
   assert.equal(bars[24].phrase, bars[0].phrase);
@@ -44,24 +44,24 @@ test('the seed changes the variations while leaving the shape and score intact',
   assert.equal(JSON.stringify(score), source);
 });
 
-test('a new genre and selected motif keep the radio at its current phase', () => {
-  const radio = createRadio(19);
-  for (let i=0; i<10; i++) radio.next(score[firstStation], firstStation);
-  const bar = radio.next(score.ambient, 'ambient', 2, true);
+test('a new genre and selected motif keep the composition at its current phase', () => {
+  const composition = createComposition(19);
+  for (let i=0; i<10; i++) composition.next(score[firstStation], firstStation);
+  const bar = composition.next(score.ambient, 'ambient', 2, true);
   assert.equal(bar.section, 'develop');
   assert.equal(bar.phrase, 2);
   assert.deepEqual(bar.parts.slice(0,2).map(part => part.pitches.slice(0,2)), [[7,null],[0,null]]);
   assert.ok(bar.extras.slice(0,2).every(events=>events.length===0));
-  assert.equal(radio.next(score.ambient, 'ambient').phrase, 0);
+  assert.equal(composition.next(score.ambient, 'ambient').phrase, 0);
 });
 
 test('a handoff never adds notes to completely empty patterns or raises zero gain', () => {
   const emptyScore = score.wave.map((row, i) => row.map(part =>
     i === 0 ? {...part, steps:Array(8).fill(0)} : {...part, level:0}
   ));
-  const radio = createRadio(119);
+  const composition = createComposition(119);
   for (let i=0; i<25; i++) {
-    const bar = radio.next(emptyScore, 'wave', undefined, true);
+    const bar = composition.next(emptyScore, 'wave', undefined, true);
     assert.ok(bar.parts[0].steps.every(note => note === 0));
     assert.ok(bar.parts[0].pitches.every(pitch => pitch === null));
     assert.ok(bar.parts.slice(1).every(part => part.level === 0));
@@ -82,4 +82,19 @@ test('every station has separate melodies, bass lines and drum grooves', () => {
   assert.ok(dance[12].extras.flat().some(({hit})=>hit===3));
   assert.ok(dance[12].extras.flat().some(({pitches})=>pitches?.length===4));
   assert.equal(new Set(stationFaces.map(mode=>modes[mode].bpm)).size,6);
+});
+
+test('a genre has one complete musical arc close to a minute at its own tempo', () => {
+  for (const mode of stationFaces) {
+    const {bpm} = modes[mode];
+    const length = genreBars(bpm);
+    assert.equal(length % 4, 0);
+    assert.ok(Math.abs(length * 240 / bpm - 60) < 6);
+    const composition = createComposition(17, length);
+    const bars = Array.from({length}, () => composition.next(score[mode], mode));
+    assert.deepEqual([...new Set(bars.map(bar => bar.section))], compositionForm.map(({id}) => id));
+    assert.equal(bars.slice(0, -1).some(bar => bar.cadence), false);
+    assert.equal(bars.at(-1).cadence, true);
+    assert.equal(composition.next(score[mode], mode).section, 'intro');
+  }
 });

@@ -1,0 +1,51 @@
+{
+  "model": "rapid-mlx-local/qwen3.8-27b-4bit",
+  "providers": {
+    "rapid-mlx-local": {
+      "name": "Rapid-MLX Local",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:7660/v1",
+        "headerTimeout": 600000,
+        "chunkTimeout": 600000
+      },
+      "models": {
+        "qwen3.8-27b-4bit": {
+          "name": "Qwen3.8 27B Local",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "pencil": {
+        "type": "local",
+        "command": [
+          "/usr/bin/false"
+        ],
+        "disabled": true
+      }
+    }
+  },
+  "compaction": {
+    "auto": true,
+    "background": false,
+    "keep": {
+      "tokens": 3000
+    },
+    "buffer": 10000
+  }
+}

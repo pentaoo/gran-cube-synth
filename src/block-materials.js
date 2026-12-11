@@ -1,128 +1,28 @@
-import * as T from 'three';
 import {phraseMarkPaths} from './phrase-marks';
-import {firstStation,modes} from './modes';
-import {approach,approachColor} from './scene-motion';
 
-const size = 128;
+// Base and edge colours are sRGB. Shading combines them in linear light.
+export const finishes = {
+  boom:    {base:'#4b4d51', edge:'#b4aa9c', roughness:.74, metal:.12, scatter:.04, glow:0, grain:.07},
+  noir:    {base:'#dfd8c6', edge:'#f4cba3', roughness:.49, metal:0,   scatter:.28, glow:0, grain:.13},
+  house:   {base:'#21675f', edge:'#72d9c0', roughness:.18, metal:.16, scatter:.11, glow:0, grain:0},
+  dub:     {base:'#583726', edge:'#d39455', roughness:.57, metal:0,   scatter:.06, glow:0, grain:.31},
+  ambient: {base:'#adb6cb', edge:'#dcccf4', roughness:.33, metal:.04, scatter:.36, glow:0, grain:.02},
+  wave:    {base:'#222341', edge:'#ec5dcb', roughness:.23, metal:.48, scatter:.04, glow:1, grain:0},
+};
 
-function canvasTexture(){
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=size;
-  const texture=new T.CanvasTexture(canvas);
-  texture.anisotropy=4;
-  return texture;
+export function installPlateArt(svg){
+  svg.innerHTML=`<defs>${phraseMarkPaths.map(({stroke,fill},i)=>`
+    <g id="engraving-${i}" transform="translate(36 36) scale(.5833)">
+      ${stroke?`<path d="${stroke}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`:''}
+      ${fill?`<path d="${fill}" fill="currentColor"/>`:''}
+    </g>`).join('')}</defs>`;
 }
 
-function inkShape(shape){
-  return {
-    stroke:shape.stroke&&new Path2D(shape.stroke),
-    fill:shape.fill&&new Path2D(shape.fill),
-  };
-}
-
-function print(ctx,mark,ink){
-  ctx.save();
-  ctx.translate(size/2,size/2);
-  ctx.scale(1.16,1.16);
-  ctx.translate(-24,-24);
-  ctx.strokeStyle=ctx.fillStyle=ink;
-  ctx.lineWidth=2.2;
-  ctx.lineCap=ctx.lineJoin='round';
-  if(mark.stroke)ctx.stroke(mark.stroke);
-  if(mark.fill)ctx.fill(mark.fill);
-  ctx.restore();
-}
-
-function grainMap(){
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
-  for(let i=0;i<image.data.length;i+=4){
-    const value=Math.sin(i*12.9898)+.5*Math.sin(i*.0229);
-    image.data[i]=image.data[i+1]=image.data[i+2]=value<0?0:255;
-    image.data[i+3]=Math.abs(value)*42;
-  }
-  ctx.putImageData(image,0,0);
-  return canvas;
-}
-
-export function makeCubeFinishes(){
-  let target=modes[firstStation].skin;
-  const plate=new T.Color(target.plate),ink=new T.Color(target.mark);
-  const targetPlate=plate.clone(),targetInk=ink.clone(),targetShell=new T.Color(target.shell);
-  const surface={
-    roughness:target.roughness,metalness:target.metalness,
-    clearcoat:.56*(1-target.roughness),clearcoatRoughness:target.roughness*.7,
-    envMapIntensity:.30+target.metalness*.78,
-  };
-  const shell=new T.MeshPhysicalMaterial({...surface,color:target.shell});
-  const grain=grainMap();
-  const engravings=[...phraseMarkPaths,{}].map((shape,pattern)=>{
-    const mark=inkShape(shape),map=canvasTexture();
-    const bumpMap=mark.stroke||mark.fill?canvasTexture():null;
-    map.colorSpace=T.SRGBColorSpace;
-    if(bumpMap){
-      const relief=bumpMap.image.getContext('2d');
-      relief.fillStyle='#b9b9b9';relief.fillRect(0,0,size,size);
-      print(relief,mark,'#555555');
-    }
-    return {
-      mark,ctx:map.image.getContext('2d'),
-      material:new T.MeshPhysicalMaterial({...surface,name:String(pattern),map,bumpMap,bumpScale:.018}),
-    };
-  });
-
-  let previousPaint='';
-  function repaint(){
-    const base=plate.getStyle(),mark=ink.getStyle();
-    const grainOpacity=Math.round(shell.roughness*100)/100;
-    const paint=base+mark+grainOpacity;
-    if(paint===previousPaint)return;
-    previousPaint=paint;
-    for(const entry of engravings){
-      const {ctx,material}=entry;
-      ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
-      ctx.globalAlpha=grainOpacity*.32;ctx.drawImage(grain,0,0);ctx.globalAlpha=1;
-      print(ctx,entry.mark,mark);
-      material.map.needsUpdate=true;
-    }
-  }
-
-  return {
-    shell,
-    plain:engravings.at(-1).material,
-    engraving(pattern){return engravings[pattern].material;},
-    setSkin(skin){
-      target=skin;
-      targetPlate.set(skin.plate);targetInk.set(skin.mark);targetShell.set(skin.shell);
-    },
-    update(amount){
-      const changed=!plate.equals(targetPlate)||!ink.equals(targetInk)||!shell.color.equals(targetShell)
-        ||shell.roughness!==target.roughness||shell.metalness!==target.metalness;
-      if(!changed&&previousPaint)return false;
-      const plateMoving=approachColor(plate,targetPlate,amount);
-      const inkMoving=approachColor(ink,targetInk,amount);
-      const shellMoving=approachColor(shell.color,targetShell,amount);
-      for(const field of ['roughness','metalness']){
-        shell[field]=approach(shell[field],target[field],amount);
-      }
-      shell.clearcoat=.56*(1-shell.roughness);
-      shell.clearcoatRoughness=shell.roughness*.7;
-      shell.envMapIntensity=.30+shell.metalness*.78;
-      for(const {material} of engravings){
-        for(const field of ['roughness','metalness','clearcoat','clearcoatRoughness','envMapIntensity']){
-          material[field]=shell[field];
-        }
-        material.bumpScale=.009+shell.roughness*.024;
-      }
-      repaint();
-      return plateMoving||inkMoving||shellMoving||shell.roughness!==target.roughness||shell.metalness!==target.metalness;
-    },
-    dispose(){
-      shell.dispose();
-      for(const {material} of engravings){
-        material.map.dispose();material.bumpMap?.dispose();material.dispose();
-      }
-    },
-  };
+export function paintGenre(host,id){
+  const finish=finishes[id];
+  host.dataset.material=id;
+  host.style.setProperty('--cube-shell',finish.base);
+  host.style.setProperty('--cube-rim',finish.edge);
+  host.style.setProperty('--cube-mark',finish.scatter>.2?'#38353c86':'#fff9');
+  host.style.setProperty('--cube-shine',String(1-finish.roughness));
 }

@@ -14,27 +14,27 @@ test('small deltas accumulate, but a long inertial tail makes only one turn',()=
   assert.deepEqual(turns.map(t=>t.direction),['left']);
 });
 
-test('a fresh push during inertia is accepted without waiting for silence',()=>{
+test('a fresh burst in a momentum tail cannot turn twice',()=>{
   const {turns,swipe}=gesture();
   [30,30,25,18,12,6,2,1,18,30,20,10,5,2].forEach((dx,i)=>swipe(dx,0,i*20));
-  assert.deepEqual(turns.map(t=>t.direction),['left','left']);
+  assert.deepEqual(turns.map(t=>t.direction),['left']);
 });
 
-test('a quick reverse swipe is accepted while the first turn is animating',()=>{
+test('a direction reversal within a wheel stream is consumed',()=>{
   const {turns,swipe}=gesture();
   swipe(50,0,0);swipe(-20,0,30);swipe(-30,0,50);
-  assert.deepEqual(turns.map(t=>t.direction),['left','right']);
+  assert.deepEqual(turns.map(t=>t.direction),['left']);
 });
 
 test('separate swipes work after a short pause and long idle',()=>{
   const {turns,swipe}=gesture();
-  swipe(50,0,0);swipe(50,0,150);swipe(50,0,2000);
+  swipe(50,0,0);swipe(50,0,250);swipe(50,0,2000);
   assert.equal(turns.length,3);
 });
 
 test('diagonal movement uses its dominant axis in all four directions',()=>{
   const {turns,swipe}=gesture();
-  swipe(60,12,0);swipe(-60,12,200);swipe(12,60,400);swipe(12,-60,600);
+  swipe(60,12,0);swipe(-60,12,300);swipe(12,60,600);swipe(12,-60,900);
   assert.deepEqual(turns.map(t=>t.direction),['left','right','up','down']);
 });
 

@@ -1,0 +1,72 @@
+import {Matrix4} from 'three';
+import {installPlateArt,paintGenre} from './block-materials';
+
+const svgNS='http://www.w3.org/2000/svg';
+const rotations=['rotateY(90deg)','rotateY(-90deg)','rotateX(90deg)','rotateX(-90deg)','','rotateY(180deg)'];
+// Translate between Three's upward-positive camera and the browser's CSS axes.
+const cssTransform=([a,b,c,,d,e,f,,g,h,i,,x,y,z],unit,offset=0)=>
+  `matrix3d(${a},${-b},${c},0,${-d},${e},${-f},0,${g},${-h},${i},0,${x*unit},${-y*unit},${z*unit+offset},1)`;
+
+function element(tag,className){
+  const node=document.createElement(tag);
+  node.className=className;
+  return node;
+}
+
+export function createVectorCube(host,pieces,blockSize){
+  const defs=document.createElementNS(svgNS,'svg');
+  defs.setAttribute('class','cube-defs');
+  installPlateArt(defs);
+  const surface=element('div','cube-surface');
+  const world=element('div','cube-world');
+  const rig=element('div','cube-rig');
+  const shadow=element('div','cube-shadow');
+  world.append(rig);surface.append(defs,shadow,world);host.append(surface);
+  const cubies=pieces.map(piece=>{
+    const node=element('div','cubie');
+    piece.sides.forEach((side,i)=>{
+      const face=element('div','cube-face');
+      face.style.transform=`${rotations[i]} translateZ(var(--block-half))`;
+      if(side){
+        const art=document.createElementNS(svgNS,'svg');
+        art.setAttribute('viewBox','0 0 100 100');
+        art.innerHTML=`<use href="#engraving-${side.pattern}"/><rect class="plate-highlight" x="2" y="2" width="96" height="96" rx="6"/>`;
+        face.append(art);
+      }else face.classList.add('inner-face');
+      node.append(face);
+    });
+    rig.append(node);
+    return {node,mesh:piece.mesh,last:''};
+  });
+
+  // One camera transform for the whole cube, with independent transforms for the blocks.
+  const unit=100;
+  const transform=new Matrix4(),worldTransform=new Matrix4(),localTransform=new Matrix4();
+  let focal=0,cameraStyle='',active;
+  surface.style.setProperty('--block-size',blockSize*unit+'px');
+  surface.style.setProperty('--block-half',blockSize*unit/2+'px');
+  return {
+    surface,
+    resize(camera,h){
+      focal=h*camera.projectionMatrix.elements[5]/2;
+      world.style.perspective=focal+'px';
+    },
+    render(scene,model,camera,highlight){
+      scene.updateMatrixWorld(true);
+      transform.multiplyMatrices(camera.matrixWorldInverse,model.matrixWorld);
+      const css=cssTransform(transform.elements,unit,focal);
+      if(css!==cameraStyle){rig.style.transform=css;cameraStyle=css;}
+      worldTransform.copy(model.matrixWorld).invert();
+      cubies.forEach(cubie=>{
+        const {node,mesh}=cubie;
+        const matrix=mesh.parent===model?mesh.matrix:localTransform.multiplyMatrices(worldTransform,mesh.matrixWorld);
+        const style=cssTransform(matrix.elements,unit);
+        if(cubie.last!==style){node.style.transform=style;cubie.last=style;}
+        const selected=highlight?.has(mesh)??false;
+        if(node.hasAttribute('data-highlight')!==selected)node.toggleAttribute('data-highlight',selected);
+      });
+    },
+    setGenre(id){if(id!==active){paintGenre(surface,id);active=id;}},
+    dispose(){surface.remove();},
+  };
+}

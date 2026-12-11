@@ -2,7 +2,7 @@ import {modes} from './modes.js';
 import {drumHit, phraseCount, stepsPerPhrase} from './patterns.js';
 import {stationArrangements} from './station-arrangements.js';
 
-export const radioForm = [
+export const compositionForm = [
   {id:'intro', label:'Вступление', bars:4, energy:.45, weights:[5,5,2,0]},
   {id:'develop', label:'Развитие', bars:8, energy:.78, weights:[4,2,5,2]},
   {id:'peak', label:'Кульминация', bars:4, energy:1, weights:[3,0,3,7]},
@@ -10,7 +10,8 @@ export const radioForm = [
   {id:'outro', label:'Завершение', bars:4, energy:.32, weights:[6,5,1,0]},
 ];
 
-const cycleLength = radioForm.reduce((sum, section) => sum + section.bars, 0);
+// End each unlocked genre on a four-bar boundary near one minute.
+export const genreBars = tempo => 4*Math.round(tempo/16);
 const motifOrder = [0,1,0,2];
 
 export const smoothstep = value => value * value * (3 - 2 * value);
@@ -70,7 +71,7 @@ function phrasePart(part, row, {section, variant, cadence, pivot, scale, chord, 
   return {...part, steps, pitches};
 }
 
-function accompaniment(station, parts, chord, section, energy, {cadence, pivot, fill}) {
+function accompaniment(station, parts, chord, section, energy, {cadence, pivot, fill, answer}) {
   const [lead,, drums] = parts;
   const leadLevel = lead.steps.some(Boolean) ? lead.level/100 : 0;
   const drumLevel = drums.steps.some(Boolean) ? drums.level/100 : 0;
@@ -80,8 +81,8 @@ function accompaniment(station, parts, chord, section, energy, {cadence, pivot, 
     if (cadence || (pivot && step < 2)) return events;
     for (const subdivision of [0,1]) {
       const index = step*2+subdivision, offset = subdivision/2;
-      const comp = Number(station.comp[index]);
-      if (leadLevel && comp && (!soft || comp >= 7)) {
+      const comp = Number((answer?station.answer:station.comp)[index]);
+      if (leadLevel && comp && (!soft || comp >= 7) && (section!=='intro' || comp>=7 || answer)) {
         events.push({offset, pitches:chord.slice(1), velocity:leadLevel*comp/9*(.67+.33*energy[step])});
       }
       const extraHit = fill ? Number(station.fill[index]) : 0;
@@ -95,8 +96,9 @@ function accompaniment(station, parts, chord, section, energy, {cadence, pivot, 
   });
 }
 
-export function createRadio(seed = Math.floor(Math.random() * 2**32)) {
+export function createComposition(seed = Math.floor(Math.random() * 2**32), cycleLength = 24) {
   const random = randomSource(seed);
+  const lengths=cycleLength<20?[2,cycleLength-12,4,2,4]:[4,cycleLength-16,4,4,4];
   let bar = 0, cycleBar = 0, anchor = 0, origin = 0, routeIndex = -1;
   let lastVariant = -1;
 
@@ -112,11 +114,11 @@ export function createRadio(seed = Math.floor(Math.random() * 2**32)) {
       }
 
       let sectionIndex = 0, sectionBar = cycleBar;
-      while (sectionBar >= radioForm[sectionIndex].bars) {
-        sectionBar -= radioForm[sectionIndex].bars;
+      while (sectionBar >= lengths[sectionIndex]) {
+        sectionBar -= lengths[sectionIndex];
         sectionIndex++;
       }
-      const section = radioForm[sectionIndex];
+      const section = compositionForm[sectionIndex];
       const localBar = sectionBar % motifOrder.length;
       const phrase = (anchor + motifOrder[(bar-origin) % motifOrder.length]) % phraseCount;
       const cadence = cycleBar === cycleLength-1;
@@ -128,9 +130,9 @@ export function createRadio(seed = Math.floor(Math.random() * 2**32)) {
       const progression = station[section.id] ?? station.routes[routeIndex];
       const chord = station.chords[progression[localBar]];
       const nextChord = station.chords[progression[(localBar+1) % progression.length]];
-      const previous = radioForm[(sectionIndex + radioForm.length - 1) % radioForm.length];
+      const previous = compositionForm[(sectionIndex + compositionForm.length - 1) % compositionForm.length];
       const energy = Array.from({length:stepsPerPhrase}, (_, step) => {
-        const progress = (sectionBar + step/stepsPerPhrase) / section.bars;
+        const progress = (sectionBar + step/stepsPerPhrase) / lengths[sectionIndex];
         return previous.energy + (section.energy-previous.energy)*smoothstep(progress);
       });
       const pivot = genreChanged && !cadence;
@@ -138,7 +140,7 @@ export function createRadio(seed = Math.floor(Math.random() * 2**32)) {
         section:section.id, variant, cadence, pivot, chord, nextChord, scale:modes[mode].scale,
       }));
       const extras = accompaniment(station, parts, chord, section.id, energy, {
-        cadence, pivot, fill:localBar === 3 && section.id !== 'intro' && section.id !== 'outro',
+        cadence, pivot, answer:localBar%2===1, fill:localBar === 3 && section.id !== 'intro' && section.id !== 'outro',
       });
 
       bar++;
