@@ -6,6 +6,7 @@ import {makeEffectRack, makeReverbImpulse} from './effect-rack.js';
 import {makeLiveEffects, loadPerformanceProcessor} from './live-effects.js';
 
 const mixCurveSteps = 16;
+const strongHit = velocity => Math.max(0, (velocity-.7)/.3);
 
 export class Instrument {
   constructor() {
@@ -74,10 +75,11 @@ export class Instrument {
   }
 
   mute(muted) {
+    this.muted = muted;
     this.lanes.forEach((lane, i) => lane.gain.setTargetAtTime(muted[i] ? 0 : 1, this.ctx.currentTime, .015));
   }
 
-  createMix(mode, {level = 1, playback = 'manual', tracks = defaultTracks[mode], monitor = false} = {}) {
+  createMix(mode, {level = 1, playback = 'manual', tracks = defaultTracks[mode], monitor = false, onSound} = {}) {
     const ctx = this.ctx, preset = modes[mode];
     const trim = playback === 'generative' ? preset.generativeGain : 1;
     const outputs = this.lanes.map(lane => {
@@ -89,7 +91,7 @@ export class Instrument {
     const getImpulse=()=>this.reverbImpulse??=makeReverbImpulse(ctx);
     const racks=outputs.map(output=>makeEffectRack(ctx,output,getImpulse,mode==='dub'));
     const mix = {
-      mode, trim, outputs, racks, inputs:racks.map(rack=>rack.input),
+      mode, trim, outputs, racks, inputs:racks.map(rack=>rack.input), monitor, onSound,
       sources:new Set(), from:level, to:level, start:0, end:0,
     };
     this.applyTracks(mix,tracks);
@@ -143,7 +145,7 @@ export class Instrument {
     this.suspendIfIdle();
   }
 
-  voice(mix, row, t, {attack, length, level, pan = 0, hold = 0}, build) {
+  voice(mix, row, t, {attack, length, level, pan = 0, hold = 0, accent = 0}, build) {
     const ctx = this.ctx, env = ctx.createGain(), sources = [], nodes = [env];
     const tone = (type, hz, output = env) => {
       const oscillator = ctx.createOscillator();
@@ -198,6 +200,17 @@ export class Instrument {
       source.start(t);
       source.stop(t+length+.012);
     }
+
+    const key = mix.parts?.[row]?.key;
+    if (mix.onSound && key && (mix.monitor || !this.muted?.[row])) {
+      // Map the scheduled audio onset to the same clock used by requestAnimationFrame.
+      const output = ctx.getOutputTimestamp?.();
+      const start = output?.performanceTime > 0
+        ? output.performanceTime + (t-output.contextTime)*1000
+        : performance.now() + (t-ctx.currentTime)*1000;
+      mix.onSound({key, mode:mix.mode, start, attack, length, level, accent,
+        source:mix.monitor ? 'preview' : 'playback'});
+    }
   }
 
   drum(mix, hit, t, velocity) {
@@ -206,7 +219,7 @@ export class Instrument {
     const pitchRatio=2**(pitch/12),color=brightness/100,tail=decay/100;
     if (hit === 1) {
       const [startHz, endHz, length, level] = kick;
-      this.voice(mix, 2, t, {attack:.004, length:length*tail, level:level*velocity}, ({tone}) => {
+      this.voice(mix, 2, t, {attack:.004, length:length*tail, level:level*velocity, accent:strongHit(velocity)}, ({tone}) => {
         const oscillator = tone('sine', startHz*pitchRatio);
         oscillator.frequency.setValueAtTime(startHz*pitchRatio, t);
         oscillator.frequency.exponentialRampToValueAtTime(endHz*pitchRatio, t+Math.min(.115,length*tail*.62));
@@ -215,7 +228,7 @@ export class Instrument {
       const [noiseHz, bodyHz, length, level] = snare, rim = hit === 5;
       this.voice(mix, 2, t, {
         attack:.002, length:(rim ? .063 : length)*tail, level:(rim ? level*.63 : level)*velocity,
-        hold:!rim && mix.mode === 'wave' ? .12*tail : 0, pan:rim ? -.19 : 0,
+        hold:!rim && mix.mode === 'wave' ? .12*tail : 0, pan:rim ? -.19 : 0, accent:rim ? 0 : strongHit(velocity)*.8,
       }, ({tone, noise, filter, gain}) => {
         noise(filter(rim ? 'bandpass' : 'highpass', noiseHz*color, rim ? 4 : .8));
         tone('triangle', bodyHz*(rim ? 2.7 : 1)*pitchRatio, gain(rim ? .29 : .17));
@@ -249,7 +262,7 @@ export class Instrument {
     if (row === 1) {
       const {tail,level} = preset.bass;
       const length=Math.max(attack+.05,duration*(cadence?3.1:tail)*decay/100);
-      this.voice(mix, row, t, {attack,length,level:level*velocity},
+      this.voice(mix, row, t, {attack,length,level:level*velocity,accent:step%2===0 ? strongHit(velocity)*.68 : 0},
         ({tone, filter, gain}) => {
           tone(wave, hz, filter('lowpass', cutoff));
           if (wave === 'sawtooth') tone('sine', hz, gain(.44));
@@ -284,9 +297,10 @@ export class Instrument {
       });
   }
 
-  preview(row, settings, tempo, mode, tracks, onStep) {
+  preview(row, settings, tempo, mode, tracks, onStep, onSound) {
     this.stopPreview();
-    const mix = this.previewMix = this.createMix(mode,{tracks,monitor:true});
+    const mix = this.previewMix = this.createMix(mode,{tracks,monitor:true,onSound});
+    mix.parts = {[row]:settings};
     const duration = 30/tempo, start = this.ctx.currentTime+.012;
     mix.previewFrames=new Set();
     settings.steps.forEach((_,step)=>{
@@ -312,7 +326,7 @@ export class Instrument {
     this.retire(mix, now+.025);
   }
 
-  start(read, onFrame, perform) {
+  start(read, onFrame, perform, onSound) {
     this.stop();
     this.currentBpm = read().tempo;
     let when = this.ctx.currentTime+.045;
@@ -344,11 +358,11 @@ export class Instrument {
       const duration = 30/tempo, swing = modes[mode].swing ?? 0;
       const fromDuration = previous?.duration ?? duration;
       let mix = previous?.mix;
-      if (!previous) mix = this.createMix(mode, {playback,tracks});
+      if (!previous) mix = this.createMix(mode, {playback,tracks,onSound});
       if (genreChanged || playbackChanged) {
         const generativeTransition = genreChanged && playback === 'generative' && previous.playback === 'generative';
         const fadeTime = fromDuration*(generativeTransition ? 2 : .48);
-        mix = this.createMix(mode, {level:0,playback,tracks});
+        mix = this.createMix(mode, {level:0,playback,tracks,onSound});
         this.fade(previous.mix, 0, time, fadeTime);
         this.fade(mix, 1, time, fadeTime);
         this.retire(previous.mix, time+fadeTime);
@@ -363,10 +377,12 @@ export class Instrument {
         }
       }
 
+      const parts = arranged?.parts ?? score.map(row => row[phrase]);
+      mix.parts = parts;
       return {
         score, mode, playback, phrase, mix, duration, fromDuration, swing,
         fromSwing:previous?.swing ?? swing,
-        parts:arranged?.parts ?? score.map(row => row[phrase]),
+        parts,
         section:arranged?.section, energy:arranged?.energy, cadence:arranged?.cadence, extras:arranged?.extras,
       };
     };

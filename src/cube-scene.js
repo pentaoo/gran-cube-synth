@@ -33,12 +33,14 @@ function snap(t){
 const shortSideFov=35;
 const blockSize=.93;
 const initialSpacing=.985;
+const pushDuration=190;
+const pushAttack=42;
 function vectorAxis(v){return axes.reduce((best,axis)=>Math.abs(v[axis])>Math.abs(v[best])?axis:best,'x');}
 
 export function createCubeScene(host, callbacks) {
   const scene=new T.Scene(),world=new T.Group();scene.add(world);
   const camera=new T.PerspectiveCamera(shortSideFov,1,.06,80);
-  const pieces=[];
+  const pieces=[],tiles=new Map();
   for(let y=1;y>=-1;y--)for(let z=1;z>=-1;z--)for(let x=-1;x<=1;x++){
     const grid=new T.Vector3(x,y,z), index=pieces.length;
     const mesh=new T.Object3D();
@@ -49,13 +51,23 @@ export function createCubeScene(host, callbacks) {
       return {key,pattern};
     });
     mesh.position.copy(grid).multiplyScalar(initialSpacing);
+    // Keep the sound offset on the visible shell so layer turns use the exact grid positions.
+    const shell=new T.Object3D();
+    mesh.add(shell);
     world.add(mesh);
-    pieces.push({mesh,grid,sides});
+    const piece={mesh,shell,grid,sides,glow:0,push:0};
+    pieces.push(piece);
+    sides.forEach((side,i)=>{
+      if(!side)return;
+      const {axis,sign}=stickerSides[i];
+      tiles.set(side.key,{piece,normal:unit[axis].clone().multiplyScalar(sign)});
+    });
   }
 
   const renderer=createLitCube(host,pieces,blockSize,invalidate)??createVectorCube(host,pieces,blockSize);
   const el=renderer.surface;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced=motionPreference.matches;
   const orientation=identity.clone();
   let flip=null,faceGrid,frontRows;
   const frontVector=unit.z.clone(), localAxis=new T.Vector3(), inverse=new T.Quaternion();
@@ -63,6 +75,7 @@ export function createCubeScene(host, callbacks) {
   let turn=null,drag=null;
   let raf=null,disposed=false;
   let hoveredRow=null;
+  let sounds=[];
   const visits=new Map();
   let lastGenre,visit=0;
   const rotationStep=new T.Quaternion();
@@ -76,6 +89,50 @@ export function createCubeScene(host, callbacks) {
   function setHover(row){
     if(hoveredRow===row)return;
     hoveredRow=row;invalidate();
+  }
+  function showSound({key,mode,start,attack,length,level,accent,source}){
+    const tile=tiles.get(key);
+    if(!tile||disposed)return;
+    const rise=T.MathUtils.clamp(attack*1000,18,170);
+    const fade=T.MathUtils.clamp((length-attack)*850,90,360);
+    const end=start+Math.max(rise+fade,accent ? pushDuration : 0);
+    const now=performance.now();
+    if(end<=now)return;
+    sounds=sounds.filter(sound=>sound.end>now);
+    sounds.push({...tile,mode,start,end,source,rise,fade,strength:Math.min(.94,.40+level*1.35),accent});
+    invalidate();
+  }
+  function clearSounds(source){
+    sounds=sounds.filter(sound=>sound.source!==source);
+    invalidate();
+  }
+  function animateSounds(time){
+    for(const piece of pieces){
+      piece.glow=0;
+      piece.push=0;
+    }
+    sounds=sounds.filter(sound=>sound.end>time);
+    for(const {piece,normal,mode,start,rise,fade,strength,accent} of sounds){
+      const age=time-start;
+      if(age<0)continue;
+      const envelope=age<rise ? ease(age/rise) : Math.max(0,1-(age-rise)/fade)**2;
+      const glow=strength*envelope;
+      if(glow>piece.glow){
+        piece.glow=glow;
+        piece.glowMode=mode;
+      }
+      if(!accent||motionPreference.matches||age>=pushDuration)continue;
+      const movement=age<pushAttack ? ease(age/pushAttack) : 1-ease((age-pushAttack)/(pushDuration-pushAttack));
+      const push=.098*accent*movement;
+      if(push>piece.push){
+        piece.push=push;
+        piece.pushNormal=normal;
+      }
+    }
+    for(const {shell,push,pushNormal} of pieces){
+      if(push)shell.position.copy(pushNormal).multiplyScalar(push);
+      else if(shell.position.lengthSq())shell.position.set(0,0,0);
+    }
   }
   function resize(){
     const w=host.clientWidth,h=host.clientHeight;
@@ -279,8 +336,9 @@ export function createCubeScene(host, callbacks) {
       if(u>=1)finish();
     }
     const highlight=turn?.highlight??(!flip&&!turn?frontRows[hoveredRow]:null);
+    animateSounds(t);
     const relighting=renderer.render(scene,world,camera,highlight,t);
-    if(flip||turn?.to!=null||relighting)invalidate();
+    if(flip||turn?.to!=null||relighting||sounds.length)invalidate();
   }
   function visibility(){
     if(!document.hidden){invalidate();return;}
@@ -293,7 +351,7 @@ export function createCubeScene(host, callbacks) {
   document.addEventListener('visibilitychange',visibility);
   updateScore();invalidate();
   return {
-    rotate,moveScreen,perform,
+    rotate,moveScreen,perform,showSound,clearSounds,
     dispose(){
       disposed=true;cancelAnimationFrame(raf);observer.disconnect();
       document.removeEventListener('visibilitychange',visibility);host.removeEventListener('wheel',onWheel);

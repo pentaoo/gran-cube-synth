@@ -5,6 +5,7 @@ layout(location=2) in mat4 model;
 layout(location=6) in vec3 positiveMarks;
 layout(location=7) in vec3 negativeMarks;
 layout(location=8) in float highlight;
+layout(location=9) in vec3 soundGlow;
 uniform mat4 viewProjection;
 out vec3 localPosition;
 out vec3 localNormal;
@@ -13,6 +14,7 @@ out vec3 worldNormal;
 flat out vec3 frontMarks;
 flat out vec3 backMarks;
 flat out float selected;
+flat out vec3 radiance;
 
 void main() {
   vec4 point = model * vec4(position,1.0);
@@ -23,6 +25,7 @@ void main() {
   frontMarks = positiveMarks;
   backMarks = negativeMarks;
   selected = highlight;
+  radiance = soundGlow;
   gl_Position = viewProjection * point;
 }`;
 
@@ -35,6 +38,7 @@ in vec3 worldNormal;
 flat in vec3 frontMarks;
 flat in vec3 backMarks;
 flat in float selected;
+flat in vec3 radiance;
 uniform vec3 cameraPosition;
 uniform vec3 base;
 uniform vec3 edge;
@@ -115,6 +119,8 @@ void main() {
   // Light lives on the rounded rim, with a cooler hue on the receding sides.
   vec3 neon=mix(edge,vec3(.11,.40,1.0),smoothstep(.0,.84,n.x)*.84);
   col+=neon*emission*(bevel*1.17+fresnel*.14);
+  float innerRim=smoothstep(.71,.99,max(abs(uv.x),abs(uv.y)));
+  col+=radiance*(innerRim*.64+bevel*.76+.024);
   col=mix(col,col*.53+vec3(.008),cut);
   col+=vec3(cutEdge*.052);
   col+=mix(vec3(.27,.40,.55),neon,emission) * selected * (cut*.12+bevel*.07);

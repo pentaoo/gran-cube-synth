@@ -4,6 +4,8 @@ import {finishes} from './block-materials';
 import {vertex, fragment} from './cube-shaders';
 import {createVectorCube} from './vector-cube';
 
+const soundColors=Object.fromEntries(Object.entries(finishes).map(([id,{edge}])=>[id,new Color(edge)]));
+
 function makeProgram(gl) {
   const program=gl.createProgram();
   const shaders=[[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]].map(([type,source])=>{
@@ -65,6 +67,8 @@ export function createLitCube(host,pieces,blockSize,invalidate) {
   buffer(marks,gl.STATIC_DRAW);attrib(6,3,24,0,1);attrib(7,3,24,12,1);
   const selected=new Float32Array(pieces.length);
   const selectedBuffer=buffer(selected,gl.DYNAMIC_DRAW);attrib(8,1,0,0,1);
+  const radiance=new Float32Array(pieces.length*3);
+  const radianceBuffer=buffer(radiance,gl.DYNAMIC_DRAW);attrib(9,3,0,0,1);
   const uniform=Object.fromEntries(['viewProjection','cameraPosition','base','edge','material','grain','blockSize']
     .map(name=>[name,gl.getUniformLocation(program,name)]));
   gl.uniform1f(uniform.blockSize,blockSize);
@@ -119,14 +123,20 @@ export function createLitCube(host,pieces,blockSize,invalidate) {
       }else Object.assign(current,target);
       if(progress===1)from=null;
       scene.updateMatrixWorld(true);
-      pieces.forEach(({mesh},i)=>{
-        mesh.matrixWorld.toArray(matrices,i*16);
+      pieces.forEach(({mesh,shell,glow,glowMode},i)=>{
+        shell.matrixWorld.toArray(matrices,i*16);
         selected[i]=highlight?.has(mesh)?1:0;
+        const color=soundColors[glowMode];
+        radiance[i*3]=glow ? color.r*glow : 0;
+        radiance[i*3+1]=glow ? color.g*glow : 0;
+        radiance[i*3+2]=glow ? color.b*glow : 0;
       });
       gl.bindBuffer(gl.ARRAY_BUFFER,modelBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,matrices);
       gl.bindBuffer(gl.ARRAY_BUFFER,selectedBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,selected);
+      gl.bindBuffer(gl.ARRAY_BUFFER,radianceBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,radiance);
       gl.uniformMatrix4fv(uniform.viewProjection,false,projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements);
       gl.uniform3f(uniform.cameraPosition,camera.position.x,camera.position.y,camera.position.z);
       gl.uniform3f(uniform.base,current.base.r,current.base.g,current.base.b);

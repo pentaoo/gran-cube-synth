@@ -1,5 +1,5 @@
 import {Matrix4} from 'three';
-import {installPlateArt,paintGenre} from './block-materials';
+import {finishes,installPlateArt,paintGenre} from './block-materials';
 
 const svgNS='http://www.w3.org/2000/svg';
 const rotations=['rotateY(90deg)','rotateY(-90deg)','rotateX(90deg)','rotateX(-90deg)','','rotateY(180deg)'];
@@ -36,7 +36,7 @@ export function createVectorCube(host,pieces,blockSize){
       node.append(face);
     });
     rig.append(node);
-    return {node,mesh:piece.mesh,last:''};
+    return {node,piece,last:'',glow:0,glowMode:null};
   });
 
   // One camera transform for the whole cube, with independent transforms for the blocks.
@@ -58,12 +58,21 @@ export function createVectorCube(host,pieces,blockSize){
       if(css!==cameraStyle){rig.style.transform=css;cameraStyle=css;}
       worldTransform.copy(model.matrixWorld).invert();
       cubies.forEach(cubie=>{
-        const {node,mesh}=cubie;
-        const matrix=mesh.parent===model?mesh.matrix:localTransform.multiplyMatrices(worldTransform,mesh.matrixWorld);
+        const {node,piece:{mesh,shell,push,glow,glowMode}}=cubie;
+        const matrix=!push&&mesh.parent===model?mesh.matrix:localTransform.multiplyMatrices(worldTransform,shell.matrixWorld);
         const style=cssTransform(matrix.elements,unit);
         if(cubie.last!==style){node.style.transform=style;cubie.last=style;}
         const selected=highlight?.has(mesh)??false;
         if(node.hasAttribute('data-highlight')!==selected)node.toggleAttribute('data-highlight',selected);
+        if(cubie.glow!==glow){
+          if(!cubie.glow||!glow)node.toggleAttribute('data-sounding',glow>0);
+          node.style.setProperty('--sound-glow',glow);
+          cubie.glow=glow;
+        }
+        if(glow&&cubie.glowMode!==glowMode){
+          node.style.setProperty('--sound-color',finishes[glowMode].edge);
+          cubie.glowMode=glowMode;
+        }
       });
     },
     setGenre(id){if(id!==active){paintGenre(surface,id);active=id;}},

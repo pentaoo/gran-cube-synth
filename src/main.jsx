@@ -19,7 +19,7 @@ const patternKey=(mode,row,pattern)=>mode+':'+row+':'+pattern;
 function cellPart(cell,mode,patches,patterns){
   const {row,pattern,key}=cell;
   const steps=patterns[patternKey(mode,row,pattern)]??stationPattern(mode,row,pattern);
-  return partSettings(steps,patches[key]);
+  return {...partSettings(steps,patches[key]),key};
 }
 
 function App(){
@@ -63,20 +63,24 @@ function App(){
   async function readyAudio(){
     audio.current??=new Instrument();await audio.current.wake();audio.current.mute(live.current.muted);return audio.current;
   }
+  function showSound(sound){engine.current?.showSound(sound);}
   async function toggle(){
     const token=++intent.current;
     stopAudition();
-    if(running.current){running.current=false;audio.current?.stop();setPlaying(false);return;}
+    if(running.current){
+      running.current=false;audio.current?.stop();engine.current?.clearSounds('playback');setPlaying(false);return;
+    }
     running.current=true;
     try{
       const inst=await readyAudio();if(intent.current!==token)return;
       setSounding(live.current.mode);
       inst.start(()=>live.current,frame=>setSounding(frame.mode),kind=>
-        rowRef.current==null && engine.current?.perform(kind));
+        rowRef.current==null && engine.current?.perform(kind),showSound);
       setPlaying(true);
     }catch{
       if(intent.current!==token)return;
       audio.current?.stop();running.current=false;setPlaying(false);
+      engine.current?.clearSounds('playback');
       setError('Браузеру не удалось включить звук.');
     }
   }
@@ -112,6 +116,7 @@ function App(){
     previewIntent.current++;
     previewColumn.current=null;
     audio.current?.stopPreview();
+    engine.current?.clearSounds('preview');
     setPreviewCursor(null);
   }
   async function audition(col){
@@ -119,8 +124,8 @@ function App(){
       stopAudition();
       return;
     }
-    audio.current?.stopPreview();
-    const token=++previewIntent.current;
+    stopAudition();
+    const token=previewIntent.current;
     const row=editingRow,part=arrangements[row][col];
     previewColumn.current=col;
     setPreviewCursor({col,step:-1});
@@ -132,7 +137,7 @@ function App(){
         if(previewIntent.current!==token)return;
         if(nextStep<0)previewColumn.current=null;
         setPreviewCursor(nextStep<0?null:{col,step:nextStep});
-      });
+      },showSound);
     }catch{
       if(previewIntent.current===token){
         stopAudition();

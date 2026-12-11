@@ -215,6 +215,11 @@ dialog { color:var(--ink); border:1px solid var(--line); }
   box-shadow:inset 0 0 0 2px var(--cube-rim),inset 0 0 12px var(--cube-rim);
 }
 .inner-face { box-shadow:inset 0 0 0 1px #ffffff19; }
+.cubie[data-sounding] .cube-face::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  opacity:var(--sound-glow);
+  box-shadow:inset 0 0 4px 1px var(--sound-color),inset 0 0 13px var(--sound-color);
+}
 .cube-face svg { position:relative; display:block; width:100%; height:100%; }
 .plate-highlight { fill:none; stroke:#fff4d3; stroke-opacity:0; stroke-width:2; transition:stroke-opacity .13s ease; }
 .cubie[data-highlight] .plate-highlight { stroke-opacity:.82; }
