@@ -203,7 +203,8 @@ function App(){
     {edited&&<React.Suspense fallback={null}><InstrumentEditor dialog={editor} mode={mode} station={modes[mode].name} cells={score[editingRow]} cell={edited}
       part={editedPart} settings={trackSettings[editingRow]} onPhrase={chooseEditorPhrase}
       changePart={changes=>changePart(edited,changes)} changeStep={(index,note)=>changeStep(edited,index,note)}
-      preview={()=>audition(selected.col)} previewing={previewCursor?.col===selected.col} onClose={closeInspector}
+      preview={()=>audition(selected.col)} previewing={previewCursor?.col===selected.col}
+      previewStep={previewCursor?.col===selected.col ? previewCursor.step : -1} onClose={closeInspector}
       changeSynth={changes=>editInstrument(track=>({...track,synth:{...track.synth,...changes}}))}
       resetSynth={()=>editInstrument(track=>({...track,synth:defaultTracks[mode][editingRow].synth}))}
       addEffect={type=>editInstrument(track=>({...track,effects:[...track.effects,defaultEffect(type,mode,editingRow)]}))}

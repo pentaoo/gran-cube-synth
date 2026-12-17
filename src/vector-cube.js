@@ -70,7 +70,8 @@ export function createVectorCube(host,pieces,blockSize){
           cubie.glow=glow;
         }
         if(glow&&cubie.glowMode!==glowMode){
-          node.style.setProperty('--sound-color',finishes[glowMode].edge);
+          const {edge,soundColor}=finishes[glowMode];
+          node.style.setProperty('--sound-color',soundColor??edge);
           cubie.glowMode=glowMode;
         }
       });

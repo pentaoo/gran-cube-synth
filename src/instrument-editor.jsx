@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import {Icon,PhraseMark} from './ui-icons';
+import {finishes} from './block-materials';
 import {drumHit,tracks} from './patterns';
 import {effectTypes,synthControls,waveNames} from './instrument-settings';
 
@@ -11,11 +12,12 @@ function Slider({id,label,value,min,max,step=1,unit,change}){
   return <div className="editor-level">
     <label htmlFor={id}>{label}</label><output htmlFor={id}>{value}{unit==='%'?'':' '}{unit}</output>
     <input id={id} type="range" min={min} max={max} step={step} value={value}
+      style={{'--level-progress':(value-min)/(max-min)*100+'%'}}
       onChange={event=>change(Number(event.target.value))}/>
   </div>;
 }
 
-function Parts({row,cells,cell,part,onPhrase,changePart,changeStep}){
+function Parts({row,cells,cell,part,previewStep,onPhrase,changePart,changeStep}){
   return <>
     <div className="editor-phrases" role="group" aria-label="Партии ряда">
       {cells.map((item,col)=><button type="button" key={item.key}
@@ -23,14 +25,16 @@ function Parts({row,cells,cell,part,onPhrase,changePart,changeStep}){
         <PhraseMark pattern={item.pattern}/>Фраза {String(col+1).padStart(2,'0')}
       </button>)}
     </div>
-    <fieldset><legend>Восемь шагов</legend>
+    <fieldset><legend>Шаги фразы</legend>
       <div className="editor-steps">
-        {part.steps.map((note,index)=><label key={index}><span>{index+1}</span>
+        {part.steps.map((note,index)=><label key={index} data-note={note>0} data-preview={index===previewStep}>
+          <span>{String(index+1).padStart(2,'0')}</span>
           <select value={row===2?drumHit(note):note} aria-label={'Шаг '+(index+1)}
             onChange={event=>changeStep(index,Number(event.target.value))}>
             <option value={0}>—</option>
             {(row===2?drumSteps:tonalSteps).map((label,i)=><option key={label} value={i+1}>{label}</option>)}
           </select>
+          <Icon name="down" size={16}/>
         </label>)}
       </div>
     </fieldset>
@@ -82,7 +86,7 @@ function Effects({effects,add,change,remove}){
 }
 
 function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,changeStep,changeSynth,
-  resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,close}){
+  resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,previewStep,close}){
   const [tab,setTab]=useState(0);
   const {row}=cell;
   function onTabKey(event){
@@ -94,7 +98,7 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
     setTab(next);
     event.currentTarget.querySelectorAll('[role=tab]')[next].focus();
   }
-  return <article className={'editor-workspace r'+row}>
+  return <article className="editor-workspace">
     <header className="editor-heading">
       <div><p>{station}</p><h2 id="instrument-name">{tracks[row]}</h2></div>
       <button className="editor-close" type="button" autoFocus onClick={close} aria-label="Закрыть редактор"><Icon name="close" size={21}/></button>
@@ -107,7 +111,7 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
     </div>
     <div className="editor-scroll">
       <div className="editor-panel" role="tabpanel" id="panel-parts" aria-labelledby="tab-parts" hidden={tab!==0}>
-        <Parts row={row} cells={cells} cell={cell} part={part} onPhrase={onPhrase}
+        <Parts row={row} cells={cells} cell={cell} part={part} previewStep={previewStep} onPhrase={onPhrase}
           changePart={changePart} changeStep={changeStep}/>
       </div>
       <div className="editor-panel" role="tabpanel" id="panel-synth" aria-labelledby="tab-synth" hidden={tab!==1}>
@@ -118,10 +122,10 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
       </div>
     </div>
     <div className="editor-actions">
-      <button className="preview-part" type="button" onClick={preview}>
+      <button className="preview-part" type="button" data-previewing={previewing} onClick={preview}>
         <Icon name={previewing?'stop':'play'} size={15}/>{previewing?'Остановить фразу':'Прослушать фразу'}
       </button>
-      <button className="start" type="button" onClick={close}>Готово</button>
+      <button className="editor-done" type="button" onClick={close}>Готово</button>
     </div>
   </article>;
 }
@@ -130,6 +134,7 @@ export function InstrumentEditor({dialog,mode,cell,onClose,...props}){
   React.useLayoutEffect(()=>{dialog.current.showModal();},[dialog]);
   function close(){dialog.current.close();}
   return <dialog ref={dialog} className="part-editor" aria-labelledby="instrument-name"
+    style={{'--editor-color':finishes[mode].edge}}
     onClose={onClose} onClick={event=>{if(event.target===dialog.current)close();}}>
     {cell&&<EditorContents key={mode+':'+cell.row} cell={cell} {...props} close={close}/>}
   </dialog>;

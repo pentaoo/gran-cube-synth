@@ -4,7 +4,7 @@ import {finishes} from './block-materials';
 import {vertex, fragment} from './cube-shaders';
 import {createVectorCube} from './vector-cube';
 
-const soundColors=Object.fromEntries(Object.entries(finishes).map(([id,{edge}])=>[id,new Color(edge)]));
+const soundColors=Object.fromEntries(Object.entries(finishes).map(([id,{edge,soundColor}])=>[id,new Color(soundColor??edge)]));
 
 function makeProgram(gl) {
   const program=gl.createProgram();

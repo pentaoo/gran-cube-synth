@@ -99,7 +99,7 @@ export function createCubeScene(host, callbacks) {
     const now=performance.now();
     if(end<=now)return;
     sounds=sounds.filter(sound=>sound.end>now);
-    sounds.push({...tile,mode,start,end,source,rise,fade,strength:Math.min(.94,.40+level*1.35),accent});
+    sounds.push({...tile,mode,start,end,source,rise,fade,strength:Math.min(.99,.46+level*1.48),accent});
     invalidate();
   }
   function clearSounds(source){
@@ -123,7 +123,7 @@ export function createCubeScene(host, callbacks) {
       }
       if(!accent||motionPreference.matches||age>=pushDuration)continue;
       const movement=age<pushAttack ? ease(age/pushAttack) : 1-ease((age-pushAttack)/(pushDuration-pushAttack));
-      const push=.098*accent*movement;
+      const push=.14*accent*movement;
       if(push>piece.push){
         piece.push=push;
         piece.pushNormal=normal;
