@@ -14,6 +14,45 @@ export const compositionForm = [
 export const genreBars = tempo => 4*Math.round(tempo/16);
 const motifOrder = [0,1,0,2];
 
+// Take a snapshot on each downbeat. A manual edit replaces only the phrase
+// in its own row. Neither the sequencer nor the animation advances that row.
+export function createSequencer(seed) {
+  let composition, lastMode, bar = 0;
+  return state => {
+    const {mode, score, tempo} = state;
+    const changed = lastMode != null && mode !== lastMode;
+    const automatic = !state.locked && state.playback === 'generative';
+    let phrases = state.phrases ?? score.map(() => state.phrase ?? 0);
+    let arrangement;
+    if (automatic) {
+      const restart = !composition || changed;
+      if (restart) {
+        composition = createComposition(seed, genreBars(tempo));
+        bar = 0;
+      }
+      arrangement = composition.next(score, mode, restart ? phrases[0] : undefined, changed);
+      phrases = score.map(() => arrangement.phrase);
+    } else {
+      if (changed || composition) bar = 0;
+      composition = null;
+    }
+    bar++;
+    lastMode = mode;
+    return {
+      ...arrangement, score, mode, phrases, phrase:phrases[0], bar,
+      nextPhrases:automatic ? score.map(() => composition.nextPhrase()) : phrases,
+      parts:arrangement?.parts ?? score.map((row, i) => row[phrases[i]]),
+      playback:automatic ? 'generative' : 'manual',
+    };
+  };
+}
+
+export function automaticTurn(state, bar, step) {
+  if (state.locked || state.score !== bar.score || state.playback !== 'generative' || bar.playback !== 'generative'
+      || state.mode !== bar.mode || step !== 6 || bar.bar % 4) return null;
+  return bar.bar >= genreBars(state.tempo) ? 'genre' : 'layer';
+}
+
 export const smoothstep = value => value * value * (3 - 2 * value);
 
 function randomSource(seed) {
@@ -101,8 +140,10 @@ export function createComposition(seed = Math.floor(Math.random() * 2**32), cycl
   const lengths=cycleLength<20?[2,cycleLength-12,4,2,4]:[4,cycleLength-16,4,4,4];
   let bar = 0, cycleBar = 0, anchor = 0, origin = 0, routeIndex = -1;
   let lastVariant = -1;
+  const nextPhrase = () => (anchor + motifOrder[(bar-origin) % motifOrder.length]) % phraseCount;
 
   return {
+    nextPhrase,
     next(score, mode, requestedPhrase, genreChanged = false) {
       if (requestedPhrase != null) {
         anchor = requestedPhrase;
@@ -120,7 +161,7 @@ export function createComposition(seed = Math.floor(Math.random() * 2**32), cycl
       }
       const section = compositionForm[sectionIndex];
       const localBar = sectionBar % motifOrder.length;
-      const phrase = (anchor + motifOrder[(bar-origin) % motifOrder.length]) % phraseCount;
+      const phrase = nextPhrase();
       const cadence = cycleBar === cycleLength-1;
       const stable = localBar === 0 || cadence;
       const variant = stable ? 0 : weightedChoice(

@@ -6,6 +6,7 @@ layout(location=6) in vec3 positiveMarks;
 layout(location=7) in vec3 negativeMarks;
 layout(location=8) in float highlight;
 layout(location=9) in vec3 soundGlow;
+layout(location=10) in vec4 soundTile;
 uniform mat4 viewProjection;
 out vec3 localPosition;
 out vec3 localNormal;
@@ -15,6 +16,7 @@ flat out vec3 frontMarks;
 flat out vec3 backMarks;
 flat out float selected;
 flat out vec3 radiance;
+flat out vec4 voice;
 
 void main() {
   vec4 point = model * vec4(position,1.0);
@@ -26,6 +28,7 @@ void main() {
   backMarks = negativeMarks;
   selected = highlight;
   radiance = soundGlow;
+  voice = soundTile;
   gl_Position = viewProjection * point;
 }`;
 
@@ -39,6 +42,8 @@ flat in vec3 frontMarks;
 flat in vec3 backMarks;
 flat in float selected;
 flat in vec3 radiance;
+flat in vec4 voice;
+uniform vec4 liveFX; // filter, repeat, crush, tape brake
 uniform vec3 cameraPosition;
 uniform vec3 base;
 uniform vec3 edge;
@@ -86,46 +91,90 @@ void main() {
   else if(s.y>s.z) {uv=p.xz;mark=marks.y;}
   else {uv=p.xy;mark=marks.z;}
 
-  float d=engraving(uv,int(mark));
-  float width=max(fwidth(d),.004);
+  // Etched, backlit marks. Fade their lamps on the two receding faces.
+  float d=engraving(uv*.672,int(mark));
+  float width=clamp(fwidth(d)*.75,.004,.042);
   float cut=1.0-smoothstep(-width,width,d);
-  float cutEdge=(1.0-smoothstep(-width,width,engraving(uv+vec2(-.011,.010),int(mark))))-cut;
-  float facet=max(max(abs(localNormal.x),abs(localNormal.y)),abs(localNormal.z));
-  float bevel=1.0-smoothstep(.78,.997,facet);
+  float halo=exp(-max(0.0,d)*15.5);
+  float bevel=1.0-smoothstep(.76,1.0,max(max(abs(localNormal.x),abs(localNormal.y)),abs(localNormal.z)));
+  float inset=max(abs(uv.x),abs(uv.y));
+  float rim=smoothstep(.69,.89,inset);
   float variation=grain>0.001 ? surfaceGrain(localPosition) : 0.0;
   float rough=clamp(material.x+variation*grain*.36,.08,1.0);
   float metal=material.y, scatter=material.z, emission=material.w;
-  vec3 key=normalize(vec3(-.68,.93,1.0)), fill=normalize(vec3(.94,.33,-.83));
-  float facing=max(dot(n,v),0.0);
-  float light=max(dot(n,key),0.0)*.62+max(dot(n,fill),0.0)*.27;
-  float sky=.26+.22*max(0.0,n.y)+.07*max(0.0,-n.y);
-  vec3 diffuse=base*(sky+light)*(1.0-metal*.55);
-  diffuse*=1.0+variation*grain*.52;
-  if(mark<0.0) diffuse*=.73;
-  // Two studio softboxes, with narrower reflected lobes on polished surfaces.
+  float facing=clamp(dot(n,v),0.0,1.0);
+  float fresnel=pow(1.0-facing,3.0);
+  float front=smoothstep(.5,.95,n.z);
+  float top=max(n.y,0.0);
+  float height=worldPosition.y/3.0+.5;
+  float lateral=worldPosition.x-worldPosition.z;
+  vec3 cool=vec3(.31,.29,1.0);
+  vec3 tint=mix(cool,edge,.77);
+  vec3 neon=mix(tint,edge,smoothstep(-.5,1.9,lateral));
+  vec3 key=normalize(vec3(-.6,1.0,.3));
+  float light=max(dot(n,key),0.0);
+  float diffuse=.09+.20*light+.35*top+.17*height;
+  vec3 col=base*diffuse*(1.0-metal*.46)*(1.0+variation*grain);
+  // The bevel meets a dark recessed gasket, wider towards the corners.
+  float corner=smoothstep(.51,.89,min(abs(uv.x),abs(uv.y)));
+  col*=1.0-.64*rim-.14*corner;
+  col+=neon*front*.04*smoothstep(-.62,1.0,uv.y-.43*uv.x);
+  // Coloured reflections across individual plates and along the whole shell.
+  float shine=smoothstep(-.15,1.75,worldPosition.y-.48*worldPosition.x+.26*worldPosition.z);
+  col+=mix(cool,edge,.19)*shine*(.015+.052*front);
+  col+=neon*.057*pow(max(0.0,1.0-height),3.0)*front;
+  float side=max(0.0,n.x);
+  col+=edge*side*pow(max(.0,.5-worldPosition.z/3.),3.0)*.24;
+  float slope=.3*(worldPosition.y+.5*worldPosition.z)-r.x*.4;
+  float band=smoothstep(.21,.57,slope)*(1.0-smoothstep(.57,.65,slope));
+  col+=mix(cool,edge,.57)*band*.063*side;
+  col+=neon*scatter*(.017+.15*fresnel+.1*rim);
+  col+=mix(cool,edge,.32)*top*(.033+.22*smoothstep(.0,2.3,-lateral));
+  col+=neon*front*(.012+.038*height)*smoothstep(-.54,.4,r.y+.16*r.x);
+  // A long reflection along the horizon and two soft lights above the instrument.
   float gloss=1.0-rough;
-  float broad=pow(max(0.0,dot(r,key)),mix(5.0,65.0,gloss));
-  float rear=pow(max(0.0,dot(r,fill)),mix(4.0,39.0,gloss));
-  float strip=exp(-abs(r.x+.19)*mix(4.0,20.0,gloss))*smoothstep(-.16,.85,r.y);
-  float fresnel=pow(1.0-facing,4.0);
-  vec3 specColor=mix(vec3(.17),base,metal);
-  vec3 col=diffuse+specColor*(broad*1.6+rear*.82+strip*gloss*1.35);
-  float glaze=pow(gloss,4.0)*(1.0-metal)*(1.0-emission);
-  float panel=(1.0-smoothstep(.018,.075,abs(r.x+.42+r.y*.12)))
-    *smoothstep(-.63,-.43,r.y)*(1.0-smoothstep(-.06,.08,r.y));
-  col+=vec3(.69,.86,.83)*panel*glaze*.55;
-  col+=edge*scatter*(.14+.48*bevel+.25*fresnel)*(sky+light);
-  col+=mix(vec3(.48),edge,metal*.58)*fresnel*(.11+gloss*.11);
-  // Light lives on the rounded rim, with a cooler hue on the receding sides.
-  vec3 neon=mix(edge,vec3(.11,.40,1.0),smoothstep(.0,.84,n.x)*.84);
-  col+=neon*emission*(bevel*1.17+fresnel*.14);
-  float innerRim=smoothstep(.71,.99,max(abs(uv.x),abs(uv.y)));
-  col+=radiance*(innerRim*.64+bevel*.76+.024);
-  col=mix(col,col*.53+vec3(.008),cut);
-  col+=vec3(cutEdge*.052);
-  col+=mix(vec3(.27,.40,.55),neon,emission) * selected * (cut*.12+bevel*.07);
-  // Gentle highlight roll-off keeps pale material distinct from the white stage.
+  float strip=exp(-abs(r.y+.13)*mix(6.0,18.0,gloss));
+  float box=pow(max(0.0,dot(r,key)),mix(6.0,24.0,gloss));
+  float kick=pow(max(0.0,dot(r,normalize(vec3(.1,.9,-.58)))),18.0);
+  vec3 spec=mix(vec3(.95,.86,1.0),neon,metal*.42);
+  col+=(spec*(box*.91+kick*.71)+tint*strip*.15)*(.42+gloss);
+  // Tight glints on the curved lip, plus light from within the seams.
+  float glint=exp(-abs(r.y-.79)*12.0)+exp(-abs(r.x+.9)*15.0);
+  col+=spec*glint*bevel*.57;
+  col+=neon*bevel*(.11+.46*light+.64*fresnel+emission*.79);
+  col+=neon*(fresnel*.18+pow(inset,13.0)*.23);
+  col+=edge*pow(max(0.0,-n.y),2.0)*.38;
+  float groove=exp(-abs(inset-.81)*109.0);
+  col+=mix(edge,spec,.48)*groove*.113;
+  col*=1.0-.3*exp(-abs(inset-.78)*90.0);
+  float seam=max(selected-1.0,0.0);
+  if(mark<0.0){
+    col*=.037;
+    col+=neon*seam*(bevel*.45+groove*1.24);
+  }else{
+    col+=neon*min(1.0,selected)*(.042+rim*.18+bevel*.35);
+    col+=mix(edge,vec3(1.0),.49)*seam*(groove+.48*bevel);
+  }
+  // Restrict light to the exact engraved side, including while it turns.
+  vec3 onset=radiance*smoothstep(.32,.9,dot(localNormal,voice.xyz));
+  float response=voice.w<.5 ? 1.7*halo+rim*.33+.09
+    : voice.w<1.5 ? .45+rim*.69 : .28+rim*.99+bevel;
+  col+=onset*response;
+  float lamp=.34+.66*front;
+  vec3 symbol=mix(edge,vec3(1.0),.74);
+  // Keep the markings legible on the two pale finishes during transitions.
+  float pale=smoothstep(.23,.42,dot(base,vec3(.21,.72,.07)));
+  col+=neon*halo*lamp*.24*(1.0-pale);
+  vec3 ink=mix(col*.55+edge*.36,symbol*1.18,front);
+  vec3 darkInk=vec3(.023,.014,.046);
+  col=mix(col,mix(ink+onset*.3,darkInk,pale),cut);
+  col+=liveFX.y*edge*(bevel*.65+groove);
+  col*=1.0-liveFX.x*.5*(1.0-cut)-liveFX.w*.64;
+  if(liveFX.z>0.0){
+    float grit=surfaceGrain(floor(localPosition*39.0)*.023);
+    col*=1.0+grit*liveFX.z*.78;
+  }
   col=max(vec3(0.0),col);
-  col=col/(.89+.19*col);
+  col=col/(.94+.19*col);
   outColor=vec4(pow(clamp(col,0.0,1.0),vec3(.4545)),1.0);
 }`;

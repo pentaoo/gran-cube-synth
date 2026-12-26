@@ -7,19 +7,19 @@ function smooth(param, value, time, duration = .018) {
 }
 
 export function makeLiveEffects(ctx, source, output, getImpulse) {
-  const input = ctx.createGain(), mix = ctx.createGain();
+  const input = ctx.createGain(), bypass = ctx.createGain(), mix = ctx.createGain();
   const dry = ctx.createGain(), lowpass = ctx.createBiquadFilter(), filtered = ctx.createGain();
   lowpass.frequency.value = 1400;
   lowpass.Q.value = 2;
   filtered.gain.value = 0;
   source.connect(input);
-  input.connect(mix);
+  input.connect(bypass).connect(mix);
   mix.connect(dry).connect(output);
   mix.connect(lowpass).connect(filtered).connect(output);
 
   let processor, echo, room;
   let previous = new Set();
-  const graph = [input, mix, dry, lowpass, filtered];
+  const graph = [input, bypass, mix, dry, lowpass, filtered];
 
   function makeEcho() {
     const send = ctx.createGain(), delay = ctx.createDelay(1), feedback = ctx.createGain();
@@ -48,9 +48,20 @@ export function makeLiveEffects(ctx, source, output, getImpulse) {
   return {
     addProcessor() {
       processor = new AudioWorkletNode(ctx, 'gran-performance', {outputChannelCount:[2]});
-      input.disconnect(mix);
-      input.connect(processor).connect(mix);
-      graph.push(processor);
+      const processed = ctx.createGain();
+      processed.gain.value = 0;
+      input.connect(processor).connect(processed).connect(mix);
+      graph.push(processor, processed);
+      const start = ctx.currentTime + .015;
+      smooth(bypass.gain, 0, start);
+      smooth(processed.gain, 1, start);
+      processor.onprocessorerror = () => {
+        smooth(bypass.gain, 1, ctx.currentTime);
+        smooth(processed.gain, 0, ctx.currentTime);
+      };
+    },
+    setTempo(bpm) {
+      if (echo && previous.has('echo')) smooth(echo.delay.delayTime, 45/bpm, ctx.currentTime, .075);
     },
     update(active, amount, bpm) {
       const now = ctx.currentTime, beat = 60 / bpm;
@@ -75,11 +86,14 @@ export function makeLiveEffects(ctx, source, output, getImpulse) {
           brake:.32 + amount * 1.28,
         });
       }
-      previous = active;
+      previous = new Set(active);
     },
     dispose() {
       source.disconnect(input);
-      processor?.port.postMessage({dispose:true});
+      if (processor) {
+        processor.onprocessorerror = null;
+        processor.port.postMessage({dispose:true});
+      }
       graph.forEach(node => node.disconnect());
     },
   };

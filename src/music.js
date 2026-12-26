@@ -1,21 +1,40 @@
 import {firstStation,modes} from './modes.js';
-import {drumHit, phraseCount, stepsPerPhrase} from './patterns.js';
-import {createComposition, genreBars, smoothstep} from './composition.js';
+import {drumHit, stepsPerPhrase} from './patterns.js';
+import {createSequencer, automaticTurn, smoothstep} from './composition.js';
 import {defaultTracks} from './instrument-settings.js';
 import {makeEffectRack, makeReverbImpulse} from './effect-rack.js';
 import {makeLiveEffects, loadPerformanceProcessor} from './live-effects.js';
 
 const mixCurveSteps = 16;
 const strongHit = velocity => Math.max(0, (velocity-.7)/.3);
+// Linear gain below the knee. Leave headroom for coincident FX returns
+// and for the first transient before the compressor has responded.
+const ceiling = Float32Array.from({length:4097}, (_, i) => {
+  const x = (i/2048-1)*1.7;
+  return Math.abs(x) <= .63 ? x : Math.sign(x)*(.63+.24*Math.tanh((Math.abs(x)-.63)/.24));
+});
+
+// The transport and tile pulses both follow the audio output clock.
+function presentationTime(ctx, when) {
+  const timestamp = ctx.getOutputTimestamp?.();
+  const output = timestamp?.performanceTime > 0
+    ? timestamp.performanceTime + (when-timestamp.contextTime)*1000
+    : performance.now() + (when-ctx.currentTime)*1000;
+  return output + 6; // DynamicsCompressorNode lookahead, in ms
+}
 
 export class Instrument {
-  constructor() {
-    const ctx = this.ctx = new AudioContext();
+  constructor(ctx = new AudioContext()) {
+    this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = .54;
-    this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    this.output = ctx.createWaveShaper();
+    this.output.curve = ceiling;
+    this.master.connect(ctx.createDynamicsCompressor()).connect(this.output).connect(ctx.destination);
     this.program = ctx.createGain();
-    this.program.connect(this.master);
+    this.direct = ctx.createGain();
+    this.program.connect(this.direct).connect(this.master);
+    this.retiringEffects = new Map();
     this.noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*.45), ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
     for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2-1;
@@ -32,27 +51,45 @@ export class Instrument {
 
   async openLiveEffects() {
     this.closeLiveEffects();
-    const rack = makeLiveEffects(this.ctx, this.program, this.master,
+    const out = this.ctx.createGain();
+    out.gain.value = 0;
+    out.connect(this.master);
+    const rack = makeLiveEffects(this.ctx, this.program, out,
       () => this.reverbImpulse ??= makeReverbImpulse(this.ctx));
-    this.program.disconnect(this.master);
+    rack.out = out;
     this.liveEffects = rack;
+    this.mixLiveEffects(rack, 1);
+    const module = this.performanceModule ??= loadPerformanceProcessor(this.ctx);
     try {
-      this.performanceModule ??= loadPerformanceProcessor(this.ctx);
-      await this.performanceModule;
+      await module;
       if (this.liveEffects !== rack) return false;
       rack.addProcessor();
       return true;
     } catch {
-      this.performanceModule = null;
+      if (this.performanceModule === module) this.performanceModule = null;
       return false;
     }
   }
 
+  mixLiveEffects(rack, level) {
+    const now = this.ctx.currentTime;
+    this.direct.gain.setTargetAtTime(1-level, now, .012);
+    rack.out.gain.setTargetAtTime(level, now, .012);
+  }
+
   closeLiveEffects() {
-    if (!this.liveEffects) return;
-    this.liveEffects.dispose();
+    const rack = this.liveEffects;
+    if (!rack) return;
+    this.mixLiveEffects(rack, 0);
+    this.retiringEffects.set(rack, setTimeout(() => this.releaseLiveEffects(rack), 110));
     this.liveEffects = null;
-    this.program.connect(this.master);
+  }
+
+  releaseLiveEffects(rack) {
+    clearTimeout(this.retiringEffects.get(rack));
+    this.retiringEffects.delete(rack);
+    rack.dispose();
+    rack.out.disconnect();
   }
 
   updateLiveEffects(active, amount) {
@@ -88,10 +125,15 @@ export class Instrument {
       gain.connect(monitor?this.master:lane);
       return gain;
     });
+    const levels = outputs.map(output => {
+      const gain = ctx.createGain();
+      gain.connect(output);
+      return gain;
+    });
     const getImpulse=()=>this.reverbImpulse??=makeReverbImpulse(ctx);
-    const racks=outputs.map(output=>makeEffectRack(ctx,output,getImpulse,mode==='dub'));
+    const racks=levels.map(level=>makeEffectRack(ctx,level,getImpulse,mode==='dub'));
     const mix = {
-      mode, trim, outputs, racks, inputs:racks.map(rack=>rack.input), monitor, onSound,
+      mode, trim, outputs, levels, racks, inputs:racks.map(rack=>rack.input), monitor, onSound,
       sources:new Set(), from:level, to:level, start:0, end:0,
     };
     this.applyTracks(mix,tracks);
@@ -102,6 +144,12 @@ export class Instrument {
   applyTracks(mix,tracks) {
     if(mix.tracks===tracks)return;
     mix.racks.forEach((rack,row)=>{
+      const gain = mix.levels[row].gain;
+      const value = (tracks[row].level ?? 100)/100;
+      if (!mix.tracks) gain.value = value;
+      else if (mix.tracks[row].level !== tracks[row].level) {
+        gain.setTargetAtTime(value, this.ctx.currentTime, .015);
+      }
       if(mix.tracks?.[row].effects!==tracks[row].effects){
         rack.update(tracks[row].effects,this.ctx.currentTime);
       }
@@ -140,12 +188,13 @@ export class Instrument {
     mix.previewFrames?.forEach(clearTimeout);
     mix.sources.forEach(source => source.stop());
     mix.racks.forEach(rack=>rack.dispose());
+    mix.levels.forEach(level=>level.disconnect());
     mix.outputs.forEach(output=>output.disconnect());
     if (this.previewMix === mix) this.previewMix = null;
     this.suspendIfIdle();
   }
 
-  voice(mix, row, t, {attack, length, level, pan = 0, hold = 0, accent = 0}, build) {
+  voice(mix, row, t, {attack, length, level, pan = 0, hold = 0, accent = 0, kick = false}, build) {
     const ctx = this.ctx, env = ctx.createGain(), sources = [], nodes = [env];
     const tone = (type, hz, output = env) => {
       const oscillator = ctx.createOscillator();
@@ -202,13 +251,9 @@ export class Instrument {
     }
 
     const key = mix.parts?.[row]?.key;
-    if (mix.onSound && key && (mix.monitor || !this.muted?.[row])) {
-      // Map the scheduled audio onset to the same clock used by requestAnimationFrame.
-      const output = ctx.getOutputTimestamp?.();
-      const start = output?.performanceTime > 0
-        ? output.performanceTime + (t-output.contextTime)*1000
-        : performance.now() + (t-ctx.currentTime)*1000;
-      mix.onSound({key, mode:mix.mode, start, attack, length, level, accent,
+    if (mix.onSound && key && mix.tracks[row].level !== 0 && (mix.monitor || !this.muted?.[row])) {
+      const start = presentationTime(ctx, t);
+      mix.onSound({key, row, mode:mix.mode, start, attack, length, level, accent, kick,
         source:mix.monitor ? 'preview' : 'playback'});
     }
   }
@@ -219,7 +264,7 @@ export class Instrument {
     const pitchRatio=2**(pitch/12),color=brightness/100,tail=decay/100;
     if (hit === 1) {
       const [startHz, endHz, length, level] = kick;
-      this.voice(mix, 2, t, {attack:.004, length:length*tail, level:level*velocity, accent:strongHit(velocity)}, ({tone}) => {
+      this.voice(mix, 2, t, {attack:.004, length:length*tail, level:level*velocity, accent:strongHit(velocity), kick:true}, ({tone}) => {
         const oscillator = tone('sine', startHz*pitchRatio);
         oscillator.frequency.setValueAtTime(startHz*pitchRatio, t);
         oscillator.frequency.exponentialRampToValueAtTime(endHz*pitchRatio, t+Math.min(.115,length*tail*.62));
@@ -228,7 +273,7 @@ export class Instrument {
       const [noiseHz, bodyHz, length, level] = snare, rim = hit === 5;
       this.voice(mix, 2, t, {
         attack:.002, length:(rim ? .063 : length)*tail, level:(rim ? level*.63 : level)*velocity,
-        hold:!rim && mix.mode === 'wave' ? .12*tail : 0, pan:rim ? -.19 : 0, accent:rim ? 0 : strongHit(velocity)*.8,
+        hold:!rim && mix.mode === 'wave' ? .12*tail : 0, pan:rim ? .30 : .22, accent:0,
       }, ({tone, noise, filter, gain}) => {
         noise(filter(rim ? 'bandpass' : 'highpass', noiseHz*color, rim ? 4 : .8));
         tone('triangle', bodyHz*(rim ? 2.7 : 1)*pitchRatio, gain(rim ? .29 : .17));
@@ -237,7 +282,7 @@ export class Instrument {
       const [hz, length, level] = hat, ride = hit === 6, open = hit === 4;
       this.voice(mix, 2, t, {
         attack:.003, length:(ride ? .23 : open ? .16 : length)*tail, level:level*velocity*(ride || open ? 1.15 : 1),
-        pan:ride ? .28 : -.23,
+        pan:ride ? .38 : .29,
       }, ({noise, filter}) => noise(filter(ride ? 'bandpass' : 'highpass', hz*color, ride ? 2.25 : .72)));
     }
   }
@@ -274,7 +319,7 @@ export class Instrument {
     const length = Math.max(attack+.06, duration*(cadence ? 3.8 : tail)*decay/100);
     const color = cutoff * (energy == null ? 1 : .62+.38*energy);
     const level = wave === 'sawtooth' ? .17 : .21;
-    this.voice(mix, row, t, {attack,length,level:level*velocity,pan:-.10}, ({tone, filter, gain}) => {
+    this.voice(mix, row, t, {attack,length,level:level*velocity,pan:-.32}, ({tone, filter, gain}) => {
       const cutoff = filter('lowpass', color, mix.mode === 'boom' ? 1.15 : .7);
       cutoff.frequency.setTargetAtTime(color*.48, t+Math.min(.12,attack), .115);
       tone(wave, hz, cutoff);
@@ -298,6 +343,7 @@ export class Instrument {
   }
 
   preview(row, settings, tempo, mode, tracks, onStep, onSound) {
+    if (this.timer != null) return;
     this.stopPreview();
     const mix = this.previewMix = this.createMix(mode,{tracks,monitor:true,onSound});
     mix.parts = {[row]:settings};
@@ -330,31 +376,15 @@ export class Instrument {
     this.stop();
     this.currentBpm = read().tempo;
     let when = this.ctx.currentTime+.045;
-    let step = 0, bar, composition, barsOnFace=0, lastDisplay;
+    const nextBar = createSequencer();
+    let step = 0, bar;
     const advanceBar = (state, time) => {
-      const {score, mode, tempo, playback, tracks} = state;
-      this.currentBpm = tempo;
+      const {mode, tempo, tracks} = state;
+      const arranged = nextBar(state);
+      const {playback, parts} = arranged;
       const previous = bar;
       const genreChanged = previous && previous.mode !== mode;
       const playbackChanged = previous && previous.playback !== playback;
-      const requested = this.requestedPhrase;
-      this.requestedPhrase = null;
-      let phrase = requested ?? (previous ? (previous.phrase+1)%phraseCount : state.phrase);
-      let arranged;
-      if (playback === 'generative') {
-        if (!composition || genreChanged) {
-          composition = createComposition(undefined,genreBars(tempo));
-          barsOnFace=0;
-          arranged = composition.next(score, mode, phrase, genreChanged);
-        } else {
-          arranged = composition.next(score, mode, requested, genreChanged);
-        }
-        phrase = arranged.phrase;
-        barsOnFace++;
-      } else {
-        composition = null;
-      }
-
       const duration = 30/tempo, swing = modes[mode].swing ?? 0;
       const fromDuration = previous?.duration ?? duration;
       let mix = previous?.mix;
@@ -364,7 +394,8 @@ export class Instrument {
         const fadeTime = fromDuration*(generativeTransition ? 2 : .48);
         mix = this.createMix(mode, {level:0,playback,tracks,onSound});
         this.fade(previous.mix, 0, time, fadeTime);
-        this.fade(mix, 1, time, fadeTime);
+        // Preserve the first kick on manual changes while the old tails fade.
+        this.fade(mix, 1, time, generativeTransition ? fadeTime : .008);
         this.retire(previous.mix, time+fadeTime);
         if (generativeTransition && !arranged.cadence) {
           // A common C/G pickup lets the old timbre give way to the new one on the same beat.
@@ -377,16 +408,18 @@ export class Instrument {
         }
       }
 
-      const parts = arranged?.parts ?? score.map(row => row[phrase]);
       mix.parts = parts;
       return {
-        score, mode, playback, phrase, mix, duration, fromDuration, swing,
+        ...arranged, mix, duration, fromDuration, swing,
         fromSwing:previous?.swing ?? swing,
-        parts,
-        section:arranged?.section, energy:arranged?.energy, cadence:arranged?.cadence, extras:arranged?.extras,
       };
     };
 
+    const display = frame => {
+      if (this.currentBpm !== frame.bpm) this.liveEffects?.setTempo(frame.bpm);
+      this.currentBpm = frame.bpm;
+      onFrame?.(frame);
+    };
     const schedule = () => {
       if (this.ctx.state !== 'running') return;
       const now = this.ctx.currentTime, hidden = document.hidden;
@@ -405,17 +438,14 @@ export class Instrument {
           if (event.hit) this.drum(bar.mix, event.hit, time+offset, event.velocity);
           else this.chord(bar.mix, event, time+offset, duration, step);
         });
-        // Start one mechanical motion two eighth notes before the next downbeat.
-        if(perform && step===6 && barsOnFace%4===0){
-          const changeGenre=!read().locked && barsOnFace>=genreBars(modes[bar.mode].bpm);
-          perform(changeGenre?'genre':'layer');
-        }
-        if (step===0 && lastDisplay!==bar.mode) {
-          lastDisplay=bar.mode;
-          this.queueFrame({
-            step, score:bar.score, mode:bar.mode, phrase:bar.phrase, section:bar.section, playback:bar.playback,
-          }, time, onFrame);
-        }
+        const {score, mode, phrases, nextPhrases, phrase, section, playback} = bar;
+        this.queueFrame({
+          step, score, mode, phrases, nextPhrases, phrase, section, playback,
+          bar:bar.bar, bpm:Math.round(30/duration),
+        }, time, display);
+        // Only turn if the current score still belongs to this automatic bar.
+        const turn = automaticTurn(read(), bar, step);
+        if (turn) perform?.(turn);
         when += duration;
         step = (step+1)%stepsPerPhrase;
       }
@@ -438,13 +468,11 @@ export class Instrument {
         pending.delete(id);
         if (this.ctx.currentTime+.008 < time) scheduleFrame();
         else onFrame(frame);
-      }, Math.max(this.ctx.state === 'running' ? 16 : 200, (time-this.ctx.currentTime)*1000));
+      }, Math.max(this.ctx.state === 'running' ? 6 : 200, presentationTime(this.ctx,time)-performance.now()));
       pending.add(id);
     };
     scheduleFrame();
   }
-
-  jump(phrase) { this.requestedPhrase = phrase; }
 
   stop() {
     this.closeLiveEffects();
@@ -452,7 +480,6 @@ export class Instrument {
     this.timer = null;
     if (this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);
     this.onVisibility = null;
-    this.requestedPhrase = null;
     this.frames.forEach(clearTimeout);
     this.frames.clear();
     this.mixes.forEach(mix => this.endMix(mix));
@@ -462,6 +489,7 @@ export class Instrument {
 
   dispose() {
     this.stop();
+    this.retiringEffects.forEach((timer, rack) => this.releaseLiveEffects(rack));
     this.mixes.forEach(mix => this.release(mix));
     clearTimeout(this.idleTimer);
     void this.ctx.close();

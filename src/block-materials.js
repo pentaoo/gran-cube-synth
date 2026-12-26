@@ -2,7 +2,7 @@ import {phraseMarkPaths} from './phrase-marks';
 
 // Base and edge colours are sRGB. Shading combines them in linear light.
 export const finishes = {
-  boom:    {base:'#4b4d51', edge:'#b4aa9c', roughness:.74, metal:.12, scatter:.04, glow:0, grain:.07},
+  boom:    {base:'#393278', edge:'#9777ff', soundColor:'#bfa5ff', roughness:.23, metal:.36, scatter:.11, glow:.15, grain:.145},
   noir:    {base:'#dfd8c6', edge:'#f4cba3', roughness:.49, metal:0,   scatter:.28, glow:0, grain:.13},
   house:   {base:'#21675f', edge:'#72d9c0', roughness:.18, metal:.16, scatter:.11, glow:0, grain:0},
   dub:     {base:'#583726', edge:'#d39455', soundColor:'#f6ae66', roughness:.57, metal:0, scatter:.06, glow:0, grain:.31},
@@ -12,7 +12,7 @@ export const finishes = {
 
 export function installPlateArt(svg){
   svg.innerHTML=`<defs>${phraseMarkPaths.map(({stroke,fill},i)=>`
-    <g id="engraving-${i}" transform="translate(36 36) scale(.5833)">
+    <g id="engraving-${i}" transform="translate(31 31) scale(.792)">
       ${stroke?`<path d="${stroke}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`:''}
       ${fill?`<path d="${fill}" fill="currentColor"/>`:''}
     </g>`).join('')}</defs>`;
@@ -23,6 +23,6 @@ export function paintGenre(host,id){
   host.dataset.material=id;
   host.style.setProperty('--cube-shell',finish.base);
   host.style.setProperty('--cube-rim',finish.edge);
-  host.style.setProperty('--cube-mark',finish.scatter>.2?'#38353c86':'#fff9');
+  host.style.setProperty('--cube-mark',finish.scatter>.2?'#241f38':'#f1ecff');
   host.style.setProperty('--cube-shine',String(1-finish.roughness));
 }

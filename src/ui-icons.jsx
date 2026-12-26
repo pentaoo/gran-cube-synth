@@ -2,7 +2,15 @@ import React from 'react';
 import {phraseMarkPaths} from './phrase-marks';
 
 const icons={
-  fx:'M3 12h3l3-7 5 14 3-7h4',
+  fx:'M3 8v8m4.5-12v16M12 6v12m4.5-15v18M21 9v6',
+  expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  contract:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
+  'arrow-left':'M20 12H4m7-7-7 7 7 7',
+  'arrow-right':'M4 12h16m-7-7 7 7-7 7',
+  'arrow-up':'M12 20V4m-7 7 7-7 7 7',
+  'arrow-down':'M12 4v16m-7-7 7 7 7-7',
+  drag:'M3 12h18m-4-4 4 4-4 4M7 8l-4 4 4 4M12 3v18m-3-15 3-3 3 3M9 18l3 3 3-3',
+  tap:'M8 10a5 5 0 1 1 9-3M6 14l3.5 2V7a1.5 1.5 0 0 1 3 0v6-2.2l5.6 1.4a2 2 0 0 1 1.5 2.2l-.6 4.2A2.8 2.8 0 0 1 16.2 21h-5.6a3 3 0 0 1-2.2-1l-4-4a1.4 1.4 0 0 1 1.6-2Z',
   filter:'M3 7h8c3 0 3 10 7 10h3 M3 11h6',
   echo:'M4 5v14m5-12v10m5-8v6m5-5v4',
   room:'M3 18V8l9-4 9 4v10 M6 18v-6l6-3 6 3v6 M9 18v-3h6v3',

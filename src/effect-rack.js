@@ -19,7 +19,16 @@ export function makeReverbImpulse(ctx){
 
 export function makeEffectRack(ctx,output,getImpulse,darkDelay){
   const input=ctx.createGain(),effects=new Map();
+  let initialized=false;
+  // All sends tap the same dry signal. The order of the editor slots has
+  // no effect on the other sends and no return leaks into a different track.
   input.connect(output);
+
+  function release(graph){
+    clearTimeout(graph.cleanup);
+    input.disconnect(graph.send);
+    graph.nodes.forEach(node=>node.disconnect());
+  }
 
   function effect(type){
     const send=ctx.createGain(),wet=ctx.createGain();
@@ -35,11 +44,13 @@ export function makeEffectRack(ctx,output,getImpulse,darkDelay){
       params={time:delay.delayTime,feedback:feedback.gain};
       nodes=[delay,tone,feedback,pan];
     }else if(type==='reverb'){
-      const convolver=ctx.createConvolver(),tone=ctx.createBiquadFilter();
+      const convolver=ctx.createConvolver(),tone=ctx.createBiquadFilter(),highpass=ctx.createBiquadFilter();
+      highpass.type='highpass';
+      highpass.frequency.value=360;
       convolver.buffer=getImpulse();
-      send.connect(convolver).connect(tone).connect(wet).connect(output);
+      send.connect(highpass).connect(convolver).connect(tone).connect(wet).connect(output);
       params={tone:tone.frequency};
-      nodes=[convolver,tone];
+      nodes=[highpass,convolver,tone];
     }else{
       const boost=ctx.createGain(),shaper=ctx.createWaveShaper(),compensation=ctx.createGain();
       shaper.curve=curve;shaper.oversample='2x';
@@ -56,20 +67,32 @@ export function makeEffectRack(ctx,output,getImpulse,darkDelay){
     input,
     update(settings,time){
       for(const [type,graph] of effects){
-        if(!settings.some(effect=>effect.type===type)){
+        if(!graph.cleanup&&!settings.some(effect=>effect.type===type)){
           ramp(graph.send.gain,0,time);ramp(graph.wet.gain,0,time);
+          graph.cleanup=setTimeout(()=>{
+            effects.delete(type);
+            release(graph);
+          },260);
         }
       }
       for(const config of settings){
         const {type}=config;
         const existing=effects.get(type);
-        const {send,wet,params}=existing??effect(type);
+        const graph=existing??effect(type);
+        clearTimeout(graph.cleanup);
+        graph.cleanup=null;
+        const {send,wet,params}=graph;
         const setParam=(param,value)=>{
           if(existing)ramp(param,value,time);
           else param.value=value;
         };
-        ramp(send.gain,config.wet>0?1:0,time);
-        ramp(wet.gain,config.wet/100,time);
+        if(initialized){
+          ramp(send.gain,config.wet>0?1:0,time);
+          ramp(wet.gain,config.wet/100,time);
+        }else{
+          send.gain.value=config.wet>0?1:0;
+          wet.gain.value=config.wet/100;
+        }
         if(type==='delay'){
           setParam(params.time,config.time/1000);
           setParam(params.feedback,config.feedback/100);
@@ -81,10 +104,12 @@ export function makeEffectRack(ctx,output,getImpulse,darkDelay){
           setParam(params.compensation,.72/Math.sqrt(boost));
         }
       }
+      initialized=true;
     },
     dispose(){
+      effects.forEach(release);
+      effects.clear();
       input.disconnect();
-      effects.forEach(({nodes})=>nodes.forEach(node=>node.disconnect()));
     },
   };
 }

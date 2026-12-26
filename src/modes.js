@@ -9,7 +9,7 @@ export const modes = {
     bass:{wave:'triangle',cut:420,tail:1.28,level:.25},
     keys:{wave:'triangle',attack:.018,tail:5.0,cut:1700,level:.085},
     drums:{kick:[115,45,.18,.57],snare:[1850,180,.135,.28],hat:[6400,.045,.095]},
-    echo:[.335,.11,.08],
+    echo:[30/89,.24,.22],
     skin:{plate:'#b57a51',mark:'#21130b',shell:'#523523',key:'#ffdfb6',rim:'#e39455',roughness:.32,metalness:.16},
   },
   noir: {

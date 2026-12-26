@@ -13,6 +13,6 @@ export function createTrackpadSwipe(onSwipe) {
     used=true;
     const direction=Math.abs(x)>=Math.abs(y)?(x>0?'left':'right'):(y>0?'up':'down');
     const speed=distance/Math.max(16,now-started+16);
-    onSwipe(direction,Math.round(450-Math.min(1,speed/3)*130));
+    onSwipe(direction,Math.round(292-Math.min(1,speed/3)*96));
   };
 }

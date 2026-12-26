@@ -46,9 +46,17 @@ export function defaultEffect(type,mode,row){
 
 export const defaultTracks=Object.fromEntries(Object.entries(modes).map(([mode,preset])=>[mode,[
   {
+    level:100,
     synth:{wave:preset.lead.wave,cutoff:preset.lead.cut,attack:Math.round(preset.lead.attack*1000),decay:100},
     effects:[defaultEffect('delay',mode,0)],
   },
-  {synth:{wave:preset.bass.wave,cutoff:preset.bass.cut,attack:8,decay:100},effects:[]},
-  {synth:{pitch:0,brightness:100,decay:100},effects:[]},
+  {level:100,synth:{wave:preset.bass.wave,cutoff:preset.bass.cut,attack:8,decay:100},effects:[]},
+  {
+    level:100,
+    synth:{pitch:0,brightness:100,decay:100},
+    effects:[
+      {type:'drive',wet:24,drive:23},
+      {type:'reverb',wet:mode==='dub'?24:16,tone:3650},
+    ],
+  },
 ]]));

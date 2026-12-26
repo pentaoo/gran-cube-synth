@@ -86,9 +86,13 @@ function Effects({effects,add,change,remove}){
 }
 
 function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,changeStep,changeSynth,
-  resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,previewStep,close}){
+  playing,status,volume,setVolume,resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,previewStep,close}){
   const [tab,setTab]=useState(0);
   const {row}=cell;
+  const selected=status.nextCol===cell.col;
+  const position='Фраза 0'+(status.col+1);
+  const queue=status.col===status.nextCol?' · правка со следующего такта':' → 0'+(status.nextCol+1)+' со следующего такта';
+  const notice=playing?position+(status.pending?queue:' · сейчас'):'В начале · Фраза 0'+(status.nextCol+1);
   function onTabKey(event){
     const shift={ArrowLeft:sections.length-1,ArrowRight:1}[event.key];
     const next=event.key==='Home'?0:event.key==='End'?sections.length-1
@@ -111,20 +115,25 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
     </div>
     <div className="editor-scroll">
       <div className="editor-panel" role="tabpanel" id="panel-parts" aria-labelledby="tab-parts" hidden={tab!==0}>
+        <p className="phrase-status" role="status">{notice}</p>
         <Parts row={row} cells={cells} cell={cell} part={part} previewStep={previewStep} onPhrase={onPhrase}
           changePart={changePart} changeStep={changeStep}/>
       </div>
       <div className="editor-panel" role="tabpanel" id="panel-synth" aria-labelledby="tab-synth" hidden={tab!==1}>
+        <Slider id="track-level" label="Громкость дорожки" value={volume} min={0} max={100} unit="%" change={setVolume}/>
         <Synthesis row={row} synth={settings.synth} change={changeSynth} reset={resetSynth}/>
       </div>
       <div className="editor-panel" role="tabpanel" id="panel-effects" aria-labelledby="tab-effects" hidden={tab!==2}>
+        <p className="phrase-status">Только эта дорожка · параллельные посылы</p>
         <Effects effects={settings.effects} add={addEffect} change={changeEffect} remove={removeEffect}/>
       </div>
     </div>
     <div className="editor-actions">
-      <button className="preview-part" type="button" data-previewing={previewing} onClick={preview}>
+      {playing?<button className="preview-part" type="button" onClick={preview} disabled={selected}>
+        {selected?(status.pending?'Со следующего такта':'Звучит в цикле'):'Включить в цикл'}
+      </button>:<button className="preview-part" type="button" data-previewing={previewing} onClick={preview}>
         <Icon name={previewing?'stop':'play'} size={15}/>{previewing?'Остановить фразу':'Прослушать фразу'}
-      </button>
+      </button>}
       <button className="editor-done" type="button" onClick={close}>Готово</button>
     </div>
   </article>;

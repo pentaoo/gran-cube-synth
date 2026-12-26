@@ -20,8 +20,7 @@ export function createVectorCube(host,pieces,blockSize){
   const surface=element('div','cube-surface');
   const world=element('div','cube-world');
   const rig=element('div','cube-rig');
-  const shadow=element('div','cube-shadow');
-  world.append(rig);surface.append(defs,shadow,world);host.append(surface);
+  world.append(rig);surface.append(defs,world);host.append(surface);
   const cubies=pieces.map(piece=>{
     const node=element('div','cubie');
     piece.sides.forEach((side,i)=>{
@@ -51,8 +50,11 @@ export function createVectorCube(host,pieces,blockSize){
       focal=h*camera.projectionMatrix.elements[5]/2;
       world.style.perspective=focal+'px';
     },
-    render(scene,model,camera,highlight){
+    render(scene,model,camera,highlight,time,fx){
       scene.updateMatrixWorld(true);
+      const level=1-.44*fx.filter-.51*fx.tape+.17*fx.repeat;
+      const treatment=level===1?'':'brightness('+level.toFixed(2)+')';
+      if(surface.style.filter!==treatment)surface.style.filter=treatment;
       transform.multiplyMatrices(camera.matrixWorldInverse,model.matrixWorld);
       const css=cssTransform(transform.elements,unit,focal);
       if(css!==cameraStyle){rig.style.transform=css;cameraStyle=css;}
@@ -62,6 +64,16 @@ export function createVectorCube(host,pieces,blockSize){
         const matrix=!push&&mesh.parent===model?mesh.matrix:localTransform.multiplyMatrices(worldTransform,shell.matrixWorld);
         const style=cssTransform(matrix.elements,unit);
         if(cubie.last!==style){node.style.transform=style;cubie.last=style;}
+        // Model rotation changes which plates face the overhead light.
+        const m=mesh.matrixWorld.elements;
+        cubie.piece.sides.forEach((side,i)=>{
+          if(!side)return;
+          const axis=4*Math.floor(i/2), sign=i%2?-1:1;
+          const light=sign*(m[axis+1]-.5*m[axis]);
+          const face=node.children[i];
+          const tone=light>.5?'top':light<-.25?'side':'front';
+          if(face.dataset.tone!==tone)face.dataset.tone=tone;
+        });
         const selected=highlight?.has(mesh)??false;
         if(node.hasAttribute('data-highlight')!==selected)node.toggleAttribute('data-highlight',selected);
         if(cubie.glow!==glow){
