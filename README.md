@@ -1,6 +1,6 @@
 # Грань
 
-[Открыть инструмент](https://pentaoo.github.io/gran-cube-synth/) · [Смотреть видео (MP4)](https://pentaoo.github.io/gran-cube-synth/preview/gran-live.mp4) · [Открыть исходники](https://github.com/pentaoo/gran-cube-synth/tree/codex/source) · [Как использовался ИИ](AI_USAGE.md)
+[Открыть инструмент](https://pentaoo.github.io/gran-cube-synth/) · [Смотреть видео (MP4)](https://pentaoo.github.io/gran-cube-synth/preview/gran-live.mp4) · [Открыть исходники](https://github.com/pentaoo/gran-cube-synth/tree/codex/source) · [Как использовался ИИ](AI_USAGE.md) · [Макет интерфейса в Figma](https://www.figma.com/design/12N30mInfMIM1zzQSn4er2/?node-id=12-404)
 
 «Грань» — одностраничный синтезатор на React. Поверните куб, чтобы выбрать один из шести жанров, или сдвиньте горизонтальный слой, чтобы изменить одну партию. В ручном режиме повторяются три выбранные фразы. Нажмите «Вручную», чтобы включить автоигру и услышать вариации и переходы между жанрами.
 
