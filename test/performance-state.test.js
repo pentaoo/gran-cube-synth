@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialScore} from '../src/patterns.js';
-import {selectPhrase,patternKey,cellPart,rowState,soloMask} from '../src/performance-state.js';
+import {initialScore} from '../src/javascripts/patterns.js';
+import {selectPhrase,patternKey,cellPart,rowState,soloMask} from '../src/javascripts/performance-state.js';
 
 const first=initialScore[2][0];
 const build=(bank={})=>initialScore.map(row=>row.map(cell=>cellPart(cell,'boom',{},bank)));
@@ -29,7 +29,7 @@ test('Solo is mutually exclusive and releases all three lanes',()=>{
   assert.deepEqual(soloMask(null),[false,false,false]);
 });
 
-import {changes} from '../src/performance-state.js';
+import {changes} from '../src/javascripts/performance-state.js';
 test('A single bottom turn adds two kicks, the next unchanged bar has no new events',()=>{
   const before={mode:'boom',score:build(),phrases:[0,0,0],playback:'manual'};
   const after={...before,score:build()};

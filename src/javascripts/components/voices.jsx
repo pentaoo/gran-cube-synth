@@ -1,5 +1,5 @@
 import React from 'react';
-import {tracks,drumHit} from './patterns';
+import {tracks,drumHit} from '../patterns';
 import {PhraseMark} from './ui-icons';
 
 export function Voices({rows,highlight,step,solo,onSolo,onEdit,playing,busy}){

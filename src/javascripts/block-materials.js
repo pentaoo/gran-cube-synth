@@ -1,5 +1,7 @@
 import {phraseMarkPaths} from './phrase-marks';
 
+export const finishDuration = 245;
+
 // Base and edge colours are sRGB. Shading combines them in linear light.
 export const finishes = {
   boom:    {base:'#393278', edge:'#9777ff', soundColor:'#bfa5ff', roughness:.23, metal:.36, scatter:.11, glow:.15, grain:.145},

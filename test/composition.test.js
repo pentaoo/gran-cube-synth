@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createComposition, genreBars, compositionForm} from '../src/composition.js';
-import {firstStation, modes, stationFaces} from '../src/modes.js';
-import {facePatterns, partSettings} from '../src/patterns.js';
-import {stationPattern} from '../src/station-arrangements.js';
+import {createComposition, genreBars, compositionForm} from '../src/javascripts/composition.js';
+import {firstStation, modes, stationFaces} from '../src/javascripts/modes.js';
+import {facePatterns, partSettings} from '../src/javascripts/patterns.js';
+import {stationPattern} from '../src/javascripts/station-arrangements.js';
 
 const score = Object.fromEntries(stationFaces.map((mode,face) => [mode, [0,1,2].map(row => [0,1,2].map(col =>
   partSettings(Object.freeze([...stationPattern(mode,row,facePatterns[face][row*3+col])]))

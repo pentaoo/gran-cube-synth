@@ -1,6 +1,6 @@
 import {Color, Matrix4, Vector4} from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {finishes} from './block-materials';
+import {finishes,finishDuration} from './block-materials';
 import {vertex, fragment} from './cube-shaders';
 import {createVectorCube} from './vector-cube';
 
@@ -114,7 +114,7 @@ export function createLitCube(host,pieces,blockSize,invalidate) {
     render(scene,model,camera,highlight,time,fx){
       if(fallback){fallback.render(scene,model,camera,highlight,time,fx);return false;}
       if(gl.isContextLost())return false;
-      const progress=!from||reduced.matches?1:Math.min(1,Math.max(0,(time-changedAt)/245));
+      const progress=!from||reduced.matches?1:Math.min(1,Math.max(0,(time-changedAt)/finishDuration));
       const blend=progress*progress*(3-2*progress);
       if(from){
         current.base.lerpColors(from.base,target.base,blend);

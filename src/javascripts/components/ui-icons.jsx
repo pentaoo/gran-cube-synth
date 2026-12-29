@@ -1,5 +1,5 @@
 import React from 'react';
-import {phraseMarkPaths} from './phrase-marks';
+import {phraseMarkPaths} from '../phrase-marks';
 
 const icons={
   fx:'M3 8v8m4.5-12v16M12 6v12m4.5-15v18M21 9v6',

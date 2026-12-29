@@ -1,8 +1,7 @@
 import React,{useState} from 'react';
 import {Icon,PhraseMark} from './ui-icons';
-import {finishes} from './block-materials';
-import {drumHit,tracks} from './patterns';
-import {effectTypes,synthControls,waveNames} from './instrument-settings';
+import {drumHit,tracks} from '../patterns';
+import {effectTypes,synthControls,waveNames} from '../instrument-settings';
 
 const sections=[['parts','Партии'],['synth','Синтез'],['effects','Эффекты']];
 const tonalSteps=['I','II','III','IV','V','VI'];
@@ -143,7 +142,6 @@ export function InstrumentEditor({dialog,mode,cell,onClose,...props}){
   React.useLayoutEffect(()=>{dialog.current.showModal();},[dialog]);
   function close(){dialog.current.close();}
   return <dialog ref={dialog} className="part-editor" aria-labelledby="instrument-name"
-    style={{'--editor-color':finishes[mode].edge}}
     onClose={onClose} onClick={event=>{if(event.target===dialog.current)close();}}>
     {cell&&<EditorContents key={mode+':'+cell.row} cell={cell} {...props} close={close}/>}
   </dialog>;

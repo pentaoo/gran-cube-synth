@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Object3D, Quaternion, Vector3} from 'three';
-import {destination, half, readFace, releaseAngle, screenMove, stickers, unit} from '../src/cube-score.js';
-import {facePatterns} from '../src/patterns.js';
-import {stationPattern} from '../src/station-arrangements.js';
+import {destination, half, readFace, releaseAngle, screenMove, stickers, unit} from '../src/javascripts/cube-score.js';
+import {facePatterns} from '../src/javascripts/patterns.js';
+import {stationPattern} from '../src/javascripts/station-arrangements.js';
 
 function cube(){
   const pieces=[];

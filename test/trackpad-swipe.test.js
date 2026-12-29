@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrackpadSwipe } from '../src/trackpad-swipe.js';
+import { createTrackpadSwipe } from '../src/javascripts/trackpad-swipe.js';
 
 function gesture(){
   const turns=[];

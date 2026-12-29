@@ -1,5 +1,12 @@
-import {Color} from 'three';
-import {finishes} from './block-materials';
+import {Color,SRGBColorSpace} from 'three';
+import {finishes,finishDuration} from './block-materials';
+
+function lights(id){
+  const {base,edge}=finishes[id];
+  // Keep the shell's hue, but give pale and dark materials equally bright reflections.
+  const {h,s}=new Color(base).getHSL({},SRGBColorSpace);
+  return {fill:new Color().setHSL(h,.5+s*.5,.56,SRGBColorSpace),edge:new Color(edge)};
+}
 
 // The far sky is fixed. Only the light reflected from the instrument moves.
 function stardust(){
@@ -30,8 +37,8 @@ export function createSpace(canvas){
   function setGenre(id){
     if(genre===id)return;
     genre=id;
-    previous=current?.clone();
-    target=new Color(finishes[id].edge);
+    previous=current;
+    target=lights(id);
     changedAt=performance.now();
     dirty=true;
   }
@@ -52,15 +59,15 @@ export function createSpace(canvas){
     }
     dirty=true;
   }
-  function paintSky(edge){
+  function paintSky(edge,fill){
     const distance=h-horizon;
     sky.fillStyle='#060611';sky.fillRect(0,0,w,h);
-    haze(sky,cx,cy,Math.max(unit*1.35,w*.66),h*.78,'#242054',.89);
+    haze(sky,cx,cy,Math.max(unit*1.35,w*.66),h*.78,fill,.3);
     haze(sky,cx,horizon,Math.max(unit*1.3,w*.61),h*.48,edge,.31);
-    haze(sky,cx-unit*.31,horizon,unit*.98,h*.17,'#6050f9',.4);
+    haze(sky,cx-unit*.31,horizon,unit*.98,h*.17,fill,.4);
     haze(sky,cx+unit*.31,horizon,unit*.96,h*.16,edge,.38);
     haze(sky,cx,horizon,Math.max(unit*1.4,w*.56),h*.049,edge,.25);
-    haze(sky,cx,horizon,unit*.97,h*.006,'#ecebff',.13);
+    haze(sky,cx,horizon,unit*.97,h*.006,'#ffffff',.13);
     const grid=sky.createLinearGradient(0,horizon,0,h);
     grid.addColorStop(0,edge+'00');
     grid.addColorStop(.08,edge+'0c');
@@ -78,7 +85,7 @@ export function createSpace(canvas){
       sky.moveTo(0,y);sky.lineTo(w,y);
     }
     sky.stroke();
-    sky.fillStyle='#cdc8ff';
+    sky.fillStyle=edge;
     for(const star of dust){
       if(w<650&&star.opacity<.35)continue;
       const x=star.x*w,y=star.y*horizon;
@@ -87,7 +94,7 @@ export function createSpace(canvas){
     }
     sky.globalAlpha=1;
     haze(sky,cx,floor,unit*.62,unit*.116,edge,.42);
-    haze(sky,cx,floor,unit*.35,unit*.055,'#07041c',.95);
+    haze(sky,cx,floor,unit*.35,unit*.055,'#060611',.95);
     const rim=sky.createRadialGradient(cx,cy,unit*.34,cx,cy,Math.max(w*.61,h*.66));
     rim.addColorStop(0,'#02020b00');rim.addColorStop(1,'#02020bba');
     sky.fillStyle=rim;sky.fillRect(0,0,w,h);
@@ -96,10 +103,14 @@ export function createSpace(canvas){
   function render(time,pulses,reduced,fx){
     if(!w||!h)return false;
     if(dirty||previous){
-      const u=!previous||reduced?1:Math.min(1,Math.max(0,(time-changedAt)/245));
-      current=u===1?target:previous.clone().lerp(target,u*u*(3-2*u));
+      const u=!previous||reduced?1:Math.min(1,Math.max(0,(time-changedAt)/finishDuration));
+      const blend=u*u*(3-2*u);
+      current=u===1?target:{
+        fill:previous.fill.clone().lerp(target.fill,blend),
+        edge:previous.edge.clone().lerp(target.edge,blend),
+      };
       if(u===1)previous=null;
-      paintSky('#'+current.getHexString());
+      paintSky('#'+current.edge.getHexString(),'#'+current.fill.getHexString());
       dirty=false;
     }
     const gain=reduced?.26:1;
@@ -108,7 +119,7 @@ export function createSpace(canvas){
     const active=bass+drums+room+echo>0;
     if(lastPulse||active)light.clearRect(0,0,w,h);
     if(active){
-      const edge='#'+current.getHexString();
+      const edge='#'+current.edge.getHexString();
       const x=cx+unit*.044*pan,y=cy+unit*.027*tilt;
       haze(light,x,y,unit*(.66+room*.23),unit*.61,edge,bass*.4+room*.45);
       haze(light,x,floor,unit*.41,unit*.061,edge,drums*.59+bass*.17);

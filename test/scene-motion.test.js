@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLightEffects} from '../src/scene-motion.js';
+import {createLightEffects} from '../src/javascripts/scene-motion.js';
 
 test('held effects follow their depth independently and release to a motionless scene',()=>{
   const lights=createLightEffects();

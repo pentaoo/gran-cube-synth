@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {automaticTurn, createSequencer, genreBars} from '../src/composition.js';
-import {defaultTracks} from '../src/instrument-settings.js';
-import {modes, stationFaces} from '../src/modes.js';
-import {Instrument} from '../src/music.js';
-import {facePatterns, partSettings} from '../src/patterns.js';
-import {stationPattern} from '../src/station-arrangements.js';
+import {automaticTurn, createSequencer, genreBars} from '../src/javascripts/composition.js';
+import {defaultTracks} from '../src/javascripts/instrument-settings.js';
+import {modes, stationFaces} from '../src/javascripts/modes.js';
+import {Instrument} from '../src/javascripts/music.js';
+import {facePatterns, partSettings} from '../src/javascripts/patterns.js';
+import {stationPattern} from '../src/javascripts/station-arrangements.js';
 
 function state(mode = 'boom') {
   const face = facePatterns[stationFaces.indexOf(mode)];

@@ -1,17 +1,16 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import {Instrument} from './music';
-import {firstStation,modes} from './modes';
-import {Voices} from './voices';
-import {changes,cellPart,patternKey,openingPhrases,rowState,soloMask,selectPhrase} from './performance-state';
-import {tracks,initialScore} from './patterns';
-import {stationPattern} from './station-arrangements';
-import {Icon} from './ui-icons';
-import {FxPanel} from './fx-panel';
-import {defaultEffect,defaultTracks} from './instrument-settings';
-import './style.css';
+import {Instrument} from '../javascripts/music';
+import {firstStation,modes} from '../javascripts/modes';
+import {finishes,finishDuration} from '../javascripts/block-materials';
+import {Voices} from '../javascripts/components/voices';
+import {changes,cellPart,patternKey,openingPhrases,rowState,soloMask,selectPhrase} from '../javascripts/performance-state';
+import {tracks,initialScore} from '../javascripts/patterns';
+import {stationPattern} from '../javascripts/station-arrangements';
+import {Icon} from '../javascripts/components/ui-icons';
+import {FxPanel} from '../javascripts/components/fx-panel';
+import {defaultEffect,defaultTracks} from '../javascripts/instrument-settings';
 
-const InstrumentEditor=React.lazy(()=>import('./instrument-editor').then(m=>({default:m.InstrumentEditor})));
+const InstrumentEditor=React.lazy(()=>import('../javascripts/components/instrument-editor').then(m=>({default:m.InstrumentEditor})));
 
 const directions={left:'влево',up:'вверх',down:'вниз',right:'вправо'};
 
@@ -38,7 +37,7 @@ function Fullscreen({onError}){
   </button>;
 }
 
-function App(){
+export function SynthPage(){
   const [score,setScore]=useState(initialScore),[busy,setBusy]=useState(false);
   const [mode,setMode]=useState(firstStation);
   const [playing,setPlaying]=useState(false),[sounding,setSounding]=useState(firstStation);
@@ -102,7 +101,7 @@ function App(){
   }
   useEffect(()=>{
     let cancelled=false;
-    import('./cube-scene').then(({createCubeScene})=>{
+    import('../javascripts/cube-scene').then(({createCubeScene})=>{
       if(cancelled)return;
       engine.current=createCubeScene(host.current,backdrop.current,{
         onScore:(grid,id)=>{
@@ -234,7 +233,8 @@ function App(){
     };
     window.addEventListener('keydown',shortcut);return()=>window.removeEventListener('keydown',shortcut);
   },[]);
-  return <main className="viewport" data-playing={playing}>
+  return <main className="viewport" data-playing={playing}
+    style={{'--rim':finishes[displayMode].edge,'--finish-duration':finishDuration+'ms'}}>
     <div ref={backdrop} className="space" aria-hidden="true">
       <canvas className="sky"/>
       <canvas className="satellites"/>
@@ -312,4 +312,3 @@ function App(){
       removeEffect={type=>editInstrument(track=>({...track,effects:track.effects.filter(effect=>effect.type!==type)}))}/></React.Suspense>}
   </main>;
 }
-createRoot(document.getElementById('root')).render(<App/>);

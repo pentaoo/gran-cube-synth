@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const sampleRate=8000;
 let Processor;
-vm.runInNewContext(readFileSync(new URL('../src/performance-processor.js',import.meta.url),'utf8'),{
+vm.runInNewContext(readFileSync(new URL('../src/javascripts/performance-processor.js',import.meta.url),'utf8'),{
   AudioWorkletProcessor:class { port={}; },
   registerProcessor:(_name, Class)=>{Processor=Class;},
   sampleRate,
