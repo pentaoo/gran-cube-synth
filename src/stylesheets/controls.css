@@ -1,0 +1,81 @@
+button {
+  --cap: var(--key);
+  --base: var(--key-side);
+  --drop: 4px;
+  --travel: 0px;
+  --shine: #ffffff29;
+  --outline: var(--border);
+  --glow: transparent;
+  position: relative;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid var(--outline);
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at calc(45% + var(--pan, 0) * 45%) 0%, #ffffff0e, transparent 73%),
+    linear-gradient(#ffffff0d, transparent 57%, #0002), var(--cap);
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    inset 0 -2px 3px #0001,
+    0 calc(var(--drop) - var(--travel)) 0 var(--base),
+    0 calc(var(--drop) + 1px - var(--travel)) 0 var(--border),
+    0 7px 11px #0009,
+    0 8px 25px var(--glow);
+  translate: 0 var(--travel);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: translate 0.12s ease-out;
+}
+
+button svg {
+  flex-shrink: 0;
+  stroke-width: 1.9;
+}
+
+/* Keep the full key, including its side, clickable throughout its travel. */
+button::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--travel) - 1px) -1px calc(var(--travel) - var(--drop)) -1px;
+  border-radius: inherit;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.52;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:enabled {
+    --travel: -2px;
+    filter: brightness(1.19);
+    border-color: var(--accent);
+  }
+  button:is(.play-control, .editor-done, [aria-selected='true']):hover:enabled {
+    filter: brightness(1.045);
+  }
+}
+
+button:active:enabled,
+.fx-pad[aria-pressed='true']:enabled {
+  --travel: calc(var(--drop) - 1px);
+  transition-duration: 0.05s;
+  filter: brightness(1.07);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.identity .restore,
+.voices button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  --drop: 0px;
+  --travel: 0px;
+  filter: none;
+}

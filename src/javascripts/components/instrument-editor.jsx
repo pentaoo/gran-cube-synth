@@ -1,7 +1,8 @@
-import React,{useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import {Icon,PhraseMark} from './ui-icons';
 import {drumHit,tracks} from '../patterns';
-import {effectTypes,synthControls,waveNames} from '../instrument-settings';
+import {defaultEffect,defaultTracks,effectTypes,synthControls,waveNames} from '../instrument-settings';
+import {modes} from '../modes';
 
 const sections=[['parts','Партии'],['synth','Синтез'],['effects','Эффекты']];
 const tonalSteps=['I','II','III','IV','V','VI'];
@@ -47,8 +48,17 @@ function Parts({row,cells,cell,part,previewStep,onPhrase,changePart,changeStep})
   </>;
 }
 
-function Synthesis({row,synth,change,reset}){
+function Synthesis({mode,row,settings,changeTrack}){
+  const {synth}=settings;
+  function change(patch){
+    changeTrack(track=>({...track,synth:{...track.synth,...patch}}));
+  }
+  function reset(){
+    changeTrack(track=>({...track,synth:defaultTracks[mode][row].synth}));
+  }
   return <>
+    <Slider id="track-level" label="Громкость дорожки" value={settings.level??100} min={0} max={100} unit="%"
+      change={level=>changeTrack(track=>({...track,level}))}/>
     {row!==2&&<label className="editor-field">Форма волны
       <select value={synth.wave} onChange={event=>change({wave:event.target.value})}>
         {Object.entries(waveNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}
@@ -60,8 +70,18 @@ function Synthesis({row,synth,change,reset}){
   </>;
 }
 
-function Effects({effects,add,change,remove}){
+function Effects({mode,row,effects,changeTrack}){
   const [picked,setPicked]=useState('');
+  function add(type){
+    changeTrack(track=>({...track,effects:[...track.effects,defaultEffect(type,mode,row)]}));
+  }
+  function change(type,patch){
+    changeTrack(track=>({...track,effects:track.effects.map(effect=>
+      effect.type===type?{...effect,...patch}:effect)}));
+  }
+  function remove(type){
+    changeTrack(track=>({...track,effects:track.effects.filter(effect=>effect.type!==type)}));
+  }
   const available=Object.keys(effectTypes).filter(id=>!effects.some(effect=>effect.type===id));
   const next=available.includes(picked)?picked:available[0];
   return <>
@@ -84,10 +104,14 @@ function Effects({effects,add,change,remove}){
   </>;
 }
 
-function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,changeStep,changeSynth,
-  playing,status,volume,setVolume,resetSynth,addEffect,changeEffect,removeEffect,preview,previewing,previewStep,close}){
+function EditorContents({mode,cell,cells,part,settings,onPhrase,changePart,changeStep,changeTrack,
+  playing,status,step,preview,previewCursor,close}){
   const [tab,setTab]=useState(0);
   const {row}=cell;
+  const previewing=previewCursor?.col===cell.col;
+  const inLoop=status.current.key===cell.key&&!status.pending;
+  const previewStep=playing?(inLoop?step:-1):(previewing?previewCursor.step:-1);
+
   const selected=status.nextCol===cell.col;
   const position='Фраза 0'+(status.col+1);
   const queue=status.col===status.nextCol?' · правка со следующего такта':' → 0'+(status.nextCol+1)+' со следующего такта';
@@ -103,7 +127,7 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
   }
   return <article className="editor-workspace">
     <header className="editor-heading">
-      <div><p>{station}</p><h2 id="instrument-name">{tracks[row]}</h2></div>
+      <div><p>{modes[mode].name}</p><h2 id="instrument-name">{tracks[row]}</h2></div>
       <button className="editor-close" type="button" autoFocus onClick={close} aria-label="Закрыть редактор"><Icon name="close" size={21}/></button>
     </header>
     <div className="editor-tabs" role="tablist" aria-label="Настройки инструмента" onKeyDown={onTabKey}>
@@ -119,12 +143,11 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
           changePart={changePart} changeStep={changeStep}/>
       </div>
       <div className="editor-panel" role="tabpanel" id="panel-synth" aria-labelledby="tab-synth" hidden={tab!==1}>
-        <Slider id="track-level" label="Громкость дорожки" value={volume} min={0} max={100} unit="%" change={setVolume}/>
-        <Synthesis row={row} synth={settings.synth} change={changeSynth} reset={resetSynth}/>
+        <Synthesis mode={mode} row={row} settings={settings} changeTrack={changeTrack}/>
       </div>
       <div className="editor-panel" role="tabpanel" id="panel-effects" aria-labelledby="tab-effects" hidden={tab!==2}>
         <p className="phrase-status">Только эта дорожка · параллельные посылы</p>
-        <Effects effects={settings.effects} add={addEffect} change={changeEffect} remove={removeEffect}/>
+        <Effects mode={mode} row={row} effects={settings.effects} changeTrack={changeTrack}/>
       </div>
     </div>
     <div className="editor-actions">
@@ -138,11 +161,22 @@ function EditorContents({station,cell,cells,part,settings,onPhrase,changePart,ch
   </article>;
 }
 
-export function InstrumentEditor({dialog,mode,cell,onClose,...props}){
-  React.useLayoutEffect(()=>{dialog.current.showModal();},[dialog]);
-  function close(){dialog.current.close();}
+export function InstrumentEditor({mode,cell,onClose,...props}){
+  const dialog=useRef(null);
+  useLayoutEffect(()=>{
+    const node=dialog.current;
+    node.showModal();
+    return ()=>node.close();
+  },[]);
+
+  function close(){
+    dialog.current.close();
+    onClose();
+  }
   return <dialog ref={dialog} className="part-editor" aria-labelledby="instrument-name"
-    onClose={onClose} onClick={event=>{if(event.target===dialog.current)close();}}>
-    {cell&&<EditorContents key={mode+':'+cell.row} cell={cell} {...props} close={close}/>}
+    onCancel={event=>{event.preventDefault();close();}}
+    onClose={event=>{if(!event.currentTarget.open)onClose();}}
+    onClick={event=>{if(event.target===dialog.current)close();}}>
+    <EditorContents key={mode+':'+cell.row} mode={mode} cell={cell} {...props} close={close}/>
   </dialog>;
 }

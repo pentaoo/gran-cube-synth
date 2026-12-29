@@ -1,0 +1,114 @@
+/* One three-line score mirrors the three rows. The white cursor follows audio time. */
+.voices {
+  position: absolute;
+  left: var(--gutter);
+  top: 48%;
+  transform: translateY(-50%);
+  width: clamp(208px, 18vw, 266px);
+}
+.voice {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  padding-block: 8px;
+}
+.voice + .voice {
+  border-top: 1px solid var(--line);
+}
+
+.voice-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 800;
+}
+.voice-edit:hover .row-title {
+  color: var(--soft);
+}
+.voice[data-quiet='true'] .voice-edit {
+  opacity: 0.58;
+}
+
+.voice .solo {
+  color: var(--light);
+  padding: 0 8px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.voice .solo::after {
+  content: '';
+  position: absolute;
+  inset: 7px 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.voice .solo:hover::after {
+  border-color: var(--light);
+}
+.voice .solo[aria-pressed='true'] {
+  background: var(--light);
+  color: var(--on-accent);
+  font-weight: 800;
+  border-radius: 9px;
+}
+
+.row-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.row-title b,
+.waiting {
+  font: 13px var(--mono);
+  color: var(--soft);
+}
+.row-title b {
+  margin-left: auto;
+}
+.row-title svg {
+  width: 21px;
+  height: 21px;
+  color: var(--light);
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  color: var(--change);
+  gap: 2px;
+}
+.waiting svg {
+  color: inherit;
+}
+
+.sequence {
+  display: flex;
+  height: 18px;
+  align-items: end;
+  gap: 4px;
+  margin-top: 6px;
+}
+.sequence i {
+  flex: 1;
+  height: calc(3px + 15px * var(--strength));
+  border-radius: 2px;
+  background: var(--idle);
+}
+.sequence [data-on='true'] {
+  background: var(--accent);
+}
+.sequence [data-now='true'] {
+  background: white;
+  box-shadow: 0 0 12px var(--accent);
+  outline: 1px solid #fff;
+}
+.sequence [data-change='true'] {
+  background: var(--change);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--change) 43%, transparent);
+}
+.sequence [data-change='true'][data-now='true'] {
+  background: white;
+}

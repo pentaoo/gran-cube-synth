@@ -1,0 +1,116 @@
+.cube-surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.lit-cube {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The vector faces share the projection used by the pointer hit test. */
+.cube-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.cube-world {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cube-rig,
+.cubie {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+.cubie {
+  inset: 0;
+}
+
+.cube-face {
+  position: absolute;
+  top: calc(-1 * var(--block-half));
+  left: calc(-1 * var(--block-half));
+  width: var(--block-size);
+  height: var(--block-size);
+  backface-visibility: hidden;
+  color: var(--cube-mark);
+  border-radius: 8%;
+  background: var(--cube-shell);
+  background-image: linear-gradient(146deg, #ffffff29, transparent 58%, #15103870);
+  box-shadow:
+    inset 0 0 16px #11073399,
+    inset 0 1px 2px 1px var(--cube-rim);
+}
+.cube-face[data-tone='top'] {
+  background-color: color-mix(in srgb, var(--cube-shell), #b3acff 33%);
+}
+.cube-face[data-tone='side'] {
+  background-color: color-mix(in srgb, var(--cube-shell), #110831 40%);
+}
+.cube-face[data-tone='front'] svg {
+  filter: drop-shadow(0 0 4px var(--cube-rim));
+}
+.cube-face:not([data-tone='front']) svg {
+  opacity: 0.53;
+}
+
+.cube-face:not(.inner-face)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(144deg, #fff9, transparent 39%);
+  opacity: calc(0.48 * var(--cube-shine));
+  box-shadow: inset 0 0 0 3px var(--cube-rim);
+}
+.cube-surface[data-material='wave'] .cube-face {
+  box-shadow:
+    inset 0 0 0 2px var(--cube-rim),
+    inset 0 0 12px var(--cube-rim);
+}
+.inner-face {
+  background: #0a0717;
+  box-shadow: inset 0 0 0 1px #ffffff19;
+}
+
+.cubie[data-sounding] .cube-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--sound-glow);
+  box-shadow:
+    inset 0 0 4px 1px var(--sound-color),
+    inset 0 0 13px var(--sound-color);
+}
+.cube-face svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.plate-highlight {
+  fill: none;
+  stroke: #fff4d3;
+  stroke-opacity: 0;
+  stroke-width: 2;
+  transition: stroke-opacity 0.13s ease;
+}
+.cubie[data-highlight] .plate-highlight {
+  stroke-opacity: 0.82;
+}
+.scene.dragging .cube-surface {
+  cursor: grabbing !important;
+}

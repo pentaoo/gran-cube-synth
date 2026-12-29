@@ -1,0 +1,13 @@
+@import '../fonts/index.css';
+
+:root {
+  --mono: 'IBM Plex Mono', monospace;
+  font-family: Manrope, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}

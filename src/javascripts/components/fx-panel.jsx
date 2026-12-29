@@ -56,11 +56,13 @@ export function FxPanel({engine, audio, playing, blocked, open, onOpen}) {
     setReady('loading');
     void instrument.openLiveEffects().then(available => {
       if (!cancelled) setReady(available ? 'ready' : 'error');
+    }).catch(() => {
+      if (!cancelled) setReady('error');
     });
     return () => {
       cancelled = true;
-      instrument.closeLiveEffects();
       clear();
+      instrument.closeLiveEffects();
       setReady('idle');
     };
   }, [armed, audio]);
@@ -82,7 +84,7 @@ export function FxPanel({engine, audio, playing, blocked, open, onOpen}) {
     };
     const keyUp = event => release(event.code);
     const outside = event => {
-      if(!blocked && !dock.current.contains(event.target) && !event.target.closest('button')) {
+      if(!blocked && !dock.current?.contains(event.target) && !event.target.closest?.('button')) {
         clear();
         onOpen(false);
       }
@@ -129,7 +131,7 @@ export function FxPanel({engine, audio, playing, blocked, open, onOpen}) {
             aria-pressed={active.has(pad.id)} aria-keyshortcuts={pad.key} aria-description={pad.description}
             title={pad.description} disabled={!armed || (pad.digital && ready !== 'ready')}
             onPointerDown={event=>{
-              if (event.button !== 0) return;
+              if (event.currentTarget.disabled || event.button !== 0) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               press(pad.id, event.pointerId);
             }}

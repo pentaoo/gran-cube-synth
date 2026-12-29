@@ -1,0 +1,351 @@
+@media (max-width: 1024px) {
+  .stage-label {
+    top: max(92px, 10svh);
+  }
+  .stage-label h1 {
+    font-size: clamp(36px, min(8vw, 6svh), 62px);
+  }
+  .cube-stage {
+    top: max(155px, 18%);
+  }
+}
+
+@media (max-width: 640px) {
+  .viewport {
+    --top: 18px;
+    --guide-height: 44px;
+    --bottom: max(3.6svh,env(safe-area-inset-bottom));
+    --deck-height: clamp(44px,12.5vw,60px);
+  }
+  .tools {
+    gap: 8px;
+  }
+  .tools > button,
+  .fx-tab {
+    padding: 0 10px;
+    gap: 7px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  .tools > .fullscreen {
+    width: 40px;
+  }
+  .fx-tab svg {
+    width: 15px;
+  }
+  .stage-label {
+    top: 12.5%;
+  }
+  .stage-label h1 {
+    font-size: clamp(32px, min(11vw, 6.1svh), 56px);
+  }
+  .cube-stage {
+    top: max(135px, 20%);
+  }
+  .deck {
+    gap: clamp(6px, 2.2vw, 12px);
+  }
+  .deck .play-control {
+    width: 32vw;
+    max-width: 165px;
+    margin-inline: 0;
+    font-size: 16px;
+    gap: 5px;
+  }
+  .deck svg {
+    width: 21px;
+  }
+  .cube-guide {
+    flex-direction: column;
+    gap: 4px;
+    line-height: 20px;
+    font-size: 12px;
+  }
+  .cube-guide svg {
+    width: 16px;
+  }
+  .cube-guide span + span::before {
+    content: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .viewport {
+    --gutter: 11px;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .tools > button,
+  .fx-tab {
+    padding: 0 7px;
+  }
+  .fx-tab svg {
+    display: none;
+  }
+  .fx-tab {
+    min-width: 40px;
+  }
+}
+
+@media (max-height: 650px) {
+  .viewport {
+    --bottom: 2.2svh;
+    --top: 12px;
+    --deck-offset: calc(var(--bottom) + var(--guide-height) + 19px);
+  }
+  .bpm {
+    margin-top: 4px;
+  }
+  .stage-label {
+    top: 65px;
+  }
+  .stage-label h1 {
+    font-size: 34px;
+  }
+  .cube-stage {
+    top: 114px;
+  }
+}
+
+@media (max-height: 510px) and (orientation: landscape) {
+  .viewport {
+    --deck-height: 44px;
+    min-height: 320px;
+    --guide-height: 0px;
+    --deck-offset: 20px;
+  }
+  .tools > button,
+  .fx-tab {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .cube-guide {
+    display: none;
+  }
+  .deck .play-control {
+    font-size: 16px;
+  }
+  .deck svg {
+    width: 21px;
+  }
+  .stage-label {
+    top: 60px;
+    left: var(--gutter);
+    text-align: left;
+  }
+  .stage-label h1 {
+    font-size: clamp(20px, 4vw, 32px);
+  }
+  .bpm {
+    justify-content: start;
+  }
+  .cube-stage {
+    top: 44px;
+    width: 60%;
+  }
+}
+
+@media (max-width: 850px) {
+  .part-editor {
+    --editor-max: min(720px, calc(100dvh - 18px));
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: min(510px, 100%);
+    border-radius: 24px 24px 0 0;
+  }
+  .editor-heading {
+    padding-top: 17px;
+    padding-bottom: 14px;
+  }
+  .editor-tabs button {
+    min-height: 44px;
+  }
+  .editor-actions {
+    padding-bottom: max(15px, env(safe-area-inset-bottom));
+  }
+  @keyframes editor-enter {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+}
+
+@media (max-width: 360px) {
+  .editor-tabs button {
+    font-size: 11px;
+  }
+  .editor-actions button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .editor-phrases button {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .editor-phrases .engraving-symbol {
+    width: 18px;
+    height: 18px;
+  }
+  .editor-steps select {
+    padding-right: 13px;
+    padding-left: 7px;
+    font-size: 12px;
+  }
+  .editor-steps span {
+    left: 8px;
+  }
+  .editor-steps svg {
+    right: 3px;
+    width: 13px;
+  }
+}
+
+/* Account for the score below the cube after sizing the stage. */
+@media (max-width: 1080px), (max-aspect-ratio: 6/5) {
+  .voices {
+    display: flex;
+    top: auto;
+    transform: none;
+    bottom: calc(var(--deck-offset) + var(--deck-height) + 20px);
+    width: min(610px, 94vw);
+    left: 50%;
+    translate: -50% 0;
+    gap: 16px;
+  }
+  .voice {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    gap: 7px;
+  }
+  .voice + .voice {
+    border-top: 0;
+  }
+  .row-title {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .row-title b,
+  .waiting {
+    font-size: 11px;
+  }
+  .row-title svg,
+  .voice[data-pending='true'] b {
+    display: none;
+  }
+  .cube-stage {
+    bottom: calc(var(--deck-offset) + var(--deck-height) + 78px);
+  }
+  .voice .solo {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 640px) {
+  .identity strong {
+    display: none;
+  }
+  .identity .restore {
+    font-size: 12px;
+    gap: 4px;
+    min-width: 78px;
+  }
+  .genre-auto {
+    min-width: 112px;
+  }
+  .voices {
+    gap: 12px;
+    bottom: calc(var(--deck-offset) + var(--deck-height) + 12px);
+  }
+  .voice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .voice-edit {
+    padding: 3px 0;
+    min-height: 48px;
+  }
+  .row-title {
+    font-size: 12px;
+  }
+  .sequence {
+    gap: 3px;
+    margin-top: 3px;
+  }
+  .stage-label {
+    top: max(76px, 10%);
+  }
+  .cube-stage {
+    top: max(132px, 19%);
+    bottom: calc(var(--deck-offset) + var(--deck-height) + 110px);
+  }
+  .bpm {
+    font-size: 12px;
+  }
+  .voice[data-pending='true'] .waiting {
+    letter-spacing: -0.08em;
+  }
+  .cube-guide {
+    max-width: 94vw;
+  }
+  .change-note {
+    font-size: 13px;
+  }
+  .fx-popover {
+    width: min(342px, 100%);
+  }
+}
+
+@media (max-height: 610px) and (orientation: landscape) {
+  .voices {
+    display: block;
+    width: min(195px, 24vw);
+    left: var(--gutter);
+    translate: 0;
+    bottom: 20%;
+  }
+  .voice {
+    flex-direction: row;
+    align-items: center;
+  }
+  .row-title {
+    font-size: 11px;
+  }
+  .identity strong,
+  .row-title b {
+    display: none;
+  }
+  .cube-stage {
+    top: 50px;
+    bottom: calc(var(--deck-offset) + var(--deck-height));
+    width: 52%;
+  }
+}
+
+@media (min-width: 1081px) and (min-aspect-ratio: 6/5) {
+  .voice[data-pending='true'] .row-title b {
+    margin-left: auto;
+  }
+  .voice[data-pending='true'] .waiting svg {
+    width: 17px;
+  }
+}
+
+@media (pointer: coarse) {
+  .fx-pad > kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
